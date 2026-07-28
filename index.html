@@ -2990,7 +2990,7 @@ function _parseSalesSheet(rows, monthName, out){
         cur.month[si]+=v;
         if(v>0)(cur._days[dayCol[ci]]=cur._days[dayCol[ci]]||Array(7).fill(0))[si]+=v;
       });
-    } else if(mlbl==='Оплаты сегодня' || mlbl.indexOf('Оплаты ')===0){ // с июля 2026 строка разбита на «Оплаты Действующие» / «Оплаты Новые» dayIdx.forEach(ci=>{ const v=_num(r[ci]); cur.money.oplaty+=v; if(v>0) cur._oplatyDays[dayCol[ci]]=(cur._oplatyDays[dayCol[ci]]||0)+v; }); }
+    } else if(mlbl==='Оплаты сегодня' || mlbl.indexOf('Оплаты ')===0){ dayIdx.forEach(ci=>{ const v=_num(r[ci]); cur.money.oplaty+=v; if(v>0) cur._oplatyDays[dayCol[ci]]=(cur._oplatyDays[dayCol[ci]]||0)+v; }); }
     else if(mlbl==='Приходов товара сегодня'){ dayIdx.forEach(ci=>{ const v=_num(r[ci]); cur.prihod+=v; if(v>0) cur._prihodDays[dayCol[ci]]=(cur._prihodDays[dayCol[ci]]||0)+v; }); }
     else if(mlbl==='Прибыль по оплаченным'){ dayIdx.forEach(ci=>cur.money.pribyl+=_num(r[ci])); }
     else if(mlbl==='Премия менеджера'){ dayIdx.forEach(ci=>cur.money.premiya+=_num(r[ci])); }
