@@ -1988,6 +1988,34 @@ const SALES_MGRS = [
 ];
 const SALES_MGR_ORDER = SALES_MGRS.map(m=>m.key);
 
+// --- Автоподхват новых менеджеров из таблиц продаж -------------------------
+// Блок менеджера в месячном листе — строка, где колонка A совпадает с колонкой B.
+// Не менеджеры: сводный «ИТОГО ПО МЕНЕДЖЕРАМ», шаблонные однословные блоки
+// («Менеджер») и имена из SALES_MGRS_SKIP. Всё остальное добавляется в SALES_MGRS
+// автоматически — новый менеджер в таблице сам появляется вкладкой на дашборде.
+const SALES_MGRS_SKIP = ['Кристина Хай']; // не работает — данные не тянем
+function _mgrKey(name){
+  const T={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'c',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya'};
+  const k=(name.split(' ')[0]||name).toLowerCase().replace(/[а-яё]/g,c=>T[c]!==undefined?T[c]:c).replace(/[^a-z0-9]/g,'');
+  return k||'mgr';
+}
+function _salesBlockMgr(c0,c1){
+  if(!c0 || c0!==c1) return null;
+  if(!/\s/.test(c0)) return null;
+  if(/ИТОГО/i.test(c0)) return null;
+  if(SALES_MGRS_SKIP.indexOf(c0)>=0) return null;
+  let m=SALES_MGRS.find(x=>x.key!=='all' && (x.name===c0 || c0.indexOf(x.name.split(' ')[0])===0));
+  if(m) return m;
+  let key=_mgrKey(c0), base=key, n=2;
+  while(SALES_MGRS.some(x=>x.key===key)) key=base+(n++);
+  m={key:key,name:c0};
+  const i=SALES_MGRS.findIndex(x=>x.key==='all');
+  SALES_MGRS.splice(i<0?SALES_MGRS.length:i,0,m);
+  const oi=SALES_MGR_ORDER.indexOf('all');
+  SALES_MGR_ORDER.splice(oi<0?SALES_MGR_ORDER.length:oi,0,key);
+  return m;
+}
+
 // Данные: manager → «Месяц Год» → { month:[7], plan:[7|null], money:{oplaty,pribyl,premiya,oplatyP,pribylP,premiyaP}, days:[{d,s:[7]}] }
 const SALES_DATA = {
   sizova:{
@@ -2929,7 +2957,7 @@ function _parseSalesSheet(rows, monthName, out){
   for(const r of rows){
     const c0=(r[0]||'').trim(), c1=(r[1]||'').trim(), c2=(r[2]||'').trim(), c3=(r[3]||'').trim(), c4=(r[4]||'').trim();
     if(c0 && c0!=='0'){
-      const mgr=SALES_MGRS.find(x=>x.key!=='all' && c0.indexOf(x.name.split(' ')[0])===0);
+      const mgr=_salesBlockMgr(c0,c1) || SALES_MGRS.find(x=>x.key!=='all' && c0.indexOf(x.name.split(' ')[0])===0);
       if(mgr){
         cur={month:Array(7).fill(0),plan:Array(7).fill(null),money:{oplaty:0,oplatyP:null,pribyl:0,pribylP:null,premiya:0,premiyaP:null},prihod:0,_days:{},_prihodDays:{},_oplatyDays:{}};
         (out[mgr.key]=out[mgr.key]||{})[monthName]=cur;
@@ -3096,6 +3124,7 @@ async function loadLive(rerender){
   } else console.warn('⚠️ КОПы найма не загрузились:', hr.reason&&hr.reason.message);
   if(sl.status==='fulfilled' && Object.keys(sl.value).length){
     for(const k in sl.value){ SALES_DATA[k]=SALES_DATA[k]||{}; Object.assign(SALES_DATA[k], sl.value[k]); }
+    if(document.getElementById('slMgrTabs')) buildSalesMgrTabs(); // вкладки под новых менеджеров
     ok=true;
   } else if(sl.status==='rejected') console.warn('⚠️ КОПы продаж не загрузились:', sl.reason&&sl.reason.message);
   const b=document.getElementById('liveBadge');
