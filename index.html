@@ -1989,11 +1989,12 @@ function renderDayChart(){
 // ===================================================================
 // Этапы воронки продаж (s = [Звонки, КП, Дожимы, Назначено, Проведено, Договоры, Новые клиенты])
 const SALES_STAGES = ['Звонки','КП','Дожимы','Назначено встреч','Проведено встреч','Договоры','Новые клиенты'];
-// Менеджеры: сначала сотрудники, последним — «по всем менеджерам»
+// Менеджеры: первой всегда «по всем менеджерам», дальше сотрудники в порядке появления.
+// Порядок вкладок можно перетащить мышкой — свой порядок сохраняется и главнее этого.
 const SALES_MGRS = [
+  {key:'all',      name:'По всем менеджерам'},
   {key:'sizova',   name:'Сизова Ирина'},
   {key:'kolosova', name:'Колосова Дарья'},
-  {key:'all',      name:'По всем менеджерам'},
 ];
 const SALES_MGR_ORDER = SALES_MGRS.map(m=>m.key);
 
@@ -2018,10 +2019,8 @@ function _salesBlockMgr(c0,c1){
   let key=_mgrKey(c0), base=key, n=2;
   while(SALES_MGRS.some(x=>x.key===key)) key=base+(n++);
   m={key:key,name:c0};
-  const i=SALES_MGRS.findIndex(x=>x.key==='all');
-  SALES_MGRS.splice(i<0?SALES_MGRS.length:i,0,m);
-  const oi=SALES_MGR_ORDER.indexOf('all');
-  SALES_MGR_ORDER.splice(oi<0?SALES_MGR_ORDER.length:oi,0,key);
+  SALES_MGRS.push(m);        // новый менеджер — в конец, «по всем» остаётся первой вкладкой
+  SALES_MGR_ORDER.push(key);
   return m;
 }
 
@@ -2716,6 +2715,10 @@ function updateActualLabel(){
 }
 
 // ===== DEPT SWITCHING =====
+// Раздел «Главные цифры» временно отключён: вкладка скрыта, финансы не грузятся,
+// дашборд открывается сразу на КОПах. Вернуть раздел — поставить true.
+const SHOW_GLAVNYE = false;
+
 function switchDept(id){
   document.querySelectorAll('.dept-tab').forEach(t=>t.classList.toggle('active', t.dataset.dept===id));
   document.querySelectorAll('.dept-section').forEach(s=>s.classList.remove('active'));
@@ -2758,8 +2761,8 @@ function applyDefaultNav(){
   { const a=mopMonthsList.filter(m=>(VAC_DATA[hrVac]||{})[m]); if(a.length) mopSelMonth=a[a.length-1]; }
   { const a=salesMonthsList.filter(m=>(SALES_DATA[slMgr]||{})[m]); if(a.length) slSelMonth=a[a.length-1]; }
   // главный раздел — левая вкладка
-  const dt=document.querySelector('#deptTabs .dept-tab');
-  switchDept(dt && dt.dataset.dept ? dt.dataset.dept : 'glavnye');
+  const dt=[...document.querySelectorAll('#deptTabs .dept-tab')].find(t=>t.style.display!=='none');
+  switchDept(dt && dt.dataset.dept ? dt.dataset.dept : (SHOW_GLAVNYE?'glavnye':'kopy'));
 }
 
 // Доска «Главные цифры»: Склад (последний месяц) + Отдел продаж
@@ -3150,7 +3153,7 @@ function storeSet(k,v){
 // Загрузка живых данных; rerender=true — перерисовать текущий вид после обновления
 let _lastLiveOk = 0;
 async function loadLive(rerender){
-  const [fin, hr, sl, , hp, bk] = await Promise.allSettled([fetchLiveData(), fetchHRLive(), fetchSalesLive(), loadStore(), fetchHRPlans(), fetchBankLive()]);
+  const [fin, hr, sl, , hp, bk] = await Promise.allSettled([(SHOW_GLAVNYE?fetchLiveData():Promise.resolve([])), fetchHRLive(), fetchSalesLive(), loadStore(), fetchHRPlans(), fetchBankLive()]);
   if(hp && hp.status==='rejected') console.warn('⚠️ Лист «Планы» не загрузился:', hp.reason&&hp.reason.message);
   if(bk && bk.status==='rejected') console.warn('⚠️ Данные банка не загрузились:', bk.reason&&bk.reason.message);
   let ok=false;
@@ -3181,6 +3184,8 @@ async function loadLive(rerender){
 }
 
 window.addEventListener('load', async ()=>{
+  // «Главные цифры» отключены — прячем вкладку, чтобы КОПы открывались первыми
+  if(!SHOW_GLAVNYE){ const _g=document.querySelector('#deptTabs .dept-tab[data-dept="glavnye"]'); if(_g) _g.style.display='none'; }
   // одноразовая очистка ранее сохранённых планов спидометра
   try{ if(!localStorage.getItem('_gplanResetV3')){ Object.keys(localStorage).filter(k=>k.indexOf('gplan_')===0).forEach(k=>localStorage.removeItem(k)); localStorage.setItem('_gplanResetV3','1'); } }catch(e){}
   await loadLive(false);
