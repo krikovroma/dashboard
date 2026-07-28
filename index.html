@@ -32,6 +32,15 @@ body { font-family:'Segoe UI',system-ui,sans-serif; background:#f6f8fa; color:#2
 .month-tab:hover { color:#24292f; }
 .month-tab.active { color:#0969da;border-bottom-color:#0969da; }
 
+/* HINTS — значок «?» с подсказкой по клику */
+.hint { position:relative; display:inline-block; vertical-align:middle; margin-left:6px; }
+.hint-btn { width:15px;height:15px;line-height:12px;padding:0;border-radius:50%;border:1px solid #c3cad1;background:transparent;color:#57606a;font-size:10px;font-weight:700;cursor:pointer; }
+.hint-btn:hover { border-color:#0969da;color:#0969da; }
+.hint-box { display:none;position:absolute;z-index:60;top:21px;left:-10px;width:340px;padding:10px 12px;border:1px solid #d0d7de;border-radius:8px;background:#fff;color:#24292f;font-size:11.5px;font-weight:400;line-height:1.55;text-align:left;box-shadow:0 6px 20px rgba(0,0,0,.14);white-space:normal;cursor:default; }
+.hint.open .hint-box { display:block; }
+body.dark .hint-btn { border-color:#30363d;color:#8b949e; }
+body.dark .hint-box { background:#161b22;border-color:#30363d;color:#e6edf3;box-shadow:0 6px 20px rgba(0,0,0,.55); }
+
 /* DEPT SECTIONS */
 .dept-section { display:none; }
 .dept-section.active { display:block; }
@@ -742,7 +751,7 @@ body.dark ::-webkit-scrollbar-thumb { background:#30363d; }
       </div>
       <div class="chart-card">
         <div class="chart-head">
-          <div><div class="chart-title">Активность по дням</div><div class="chart-sub" id="slDaySub">по дням месяца · выбранный этап</div></div>
+          <div><div class="chart-title">Активность по дням<span class="hint"><button class="hint-btn" onclick="toggleHint(this,event)">?</button><span class="hint-box" id="hintDay"></span></span></div><div class="chart-sub" id="slDaySub">по дням месяца · выбранный этап</div></div>
           <div style="text-align:right"><div id="slDayAvg" style="font-size:28px;font-weight:800;line-height:1;color:#0969da"></div><div style="font-size:10.5px;color:#57606a;margin-top:2px">в среднем за день</div></div>
         </div>
         <div class="stage-tabs" id="slDayTabs"></div>
@@ -757,7 +766,7 @@ body.dark ::-webkit-scrollbar-thumb { background:#30363d; }
       </div>
       <div class="chart-card">
         <div class="chart-head">
-          <div><div class="chart-title">Конверсии по дням</div><div class="chart-sub" id="slCvSub">по дням месяца · выбранная конверсия</div></div>
+          <div><div class="chart-title">Конверсии по дням<span class="hint"><button class="hint-btn" onclick="toggleHint(this,event)">?</button><span class="hint-box" id="hintCv"></span></span></div><div class="chart-sub" id="slCvSub">по дням месяца · выбранная конверсия</div></div>
           <div style="text-align:right"><div id="slCvAvg" style="font-size:28px;font-weight:800;line-height:1;color:#0969da"></div><div style="font-size:10.5px;color:#57606a;margin-top:2px">средняя за месяц</div></div>
         </div>
         <div class="stage-tabs" id="slCvTabs"></div>
@@ -2536,6 +2545,16 @@ function _clientShort(s){
   s=String(s||'').replace(/индивидуальный предприниматель/gi,'ИП').replace(/\s+/g,' ').trim();
   return s.length>32?s.slice(0,31)+'…':s;
 }
+function toggleHint(btn, ev){
+  if(ev) ev.stopPropagation();
+  const w=btn.parentNode;
+  document.querySelectorAll('.hint.open').forEach(x=>{ if(x!==w) x.classList.remove('open'); });
+  w.classList.toggle('open');
+}
+document.addEventListener('click', e=>{
+  if(!e.target || !e.target.closest || !e.target.closest('.hint'))
+    document.querySelectorAll('.hint.open').forEach(x=>x.classList.remove('open'));
+});
 function renderClientRevenue(){
   const wrap=document.getElementById('slClientsWrap'); if(!wrap) return;
   const sub=document.getElementById('slClientsSub');
@@ -2549,27 +2568,40 @@ function renderClientRevenue(){
     const mgr=BANK_LIVE.mgrByInn[p.inn]||null;
     if(slMgr!=='all' && mgr!==slMgr) return;
     const key=p.inn||p.name;
-    const o=(byInn[key]=byInn[key]||{sum:0,name:BANK_LIVE.nameByInn[p.inn]||p.name||p.inn});
+    const o=(byInn[key]=byInn[key]||{sum:0,mgr:mgr,name:BANK_LIVE.nameByInn[p.inn]||p.name||p.inn});
     o.sum+=p.amt;
   });
-  const list=Object.values(byInn).sort((a,b)=>b.sum-a.sum);
-  const total=list.reduce((s,c)=>s+c.sum,0);
-  if(sub) sub.textContent=slSelMonth+' · '+(slMgr==='all'?'все менеджеры':mgrName(slMgr))+' · всего '+fmt(Math.round(total));
-  if(!list.length){
+  const all=Object.values(byInn).sort((a,b)=>b.sum-a.sum);
+  const list=all.filter(c=>c.mgr);    // закреплённые за менеджером
+  const noMgr=all.filter(c=>!c.mgr);  // без менеджера — опускаем в конец списка
+  const total=all.reduce((s,c)=>s+c.sum,0);
+  const totalNo=noMgr.reduce((s,c)=>s+c.sum,0);
+  if(sub) sub.textContent=slSelMonth+' · '+(slMgr==='all'?'все менеджеры':mgrName(slMgr))+' · всего '+fmt(Math.round(total))+(totalNo?' · без менеджера '+fmt(Math.round(totalNo)):'');
+  if(!all.length){
     wrap.innerHTML=`<div style="font-size:12px;color:${txt};padding:8px 0">За ${slSelMonth} оплат не найдено${slMgr!=='all'?' у этого менеджера. Клиент появится, когда в листе «Клиенты» ему будет проставлен менеджер.':'.'}</div>`;
     return;
   }
-  const max=list[0].sum||1;
+  const max=all[0].sum||1;
   const pal=STAGE_PAL[7];
-  wrap.innerHTML=list.slice(0,25).map((c,i)=>{
+  const rowHtml=(c,i,grey)=>{
     const w=Math.max(2,Math.round(c.sum/max*100));
+    const fill=grey?(isDark?'#6e7681':'#a3aab3'):pal[i%pal.length];
     return `<div class="going-row" style="padding:4px 0">
       <div class="going-lbl" style="width:200px" title="${_esc(c.name)}">${_esc(_clientShort(c.name))}</div>
-      <div class="going-bar" style="border:none;background:${isDark?'#161b22':'#eef1f4'}"><div class="going-fill" style="width:${w}%;background:${pal[i%pal.length]};border-radius:3px"></div></div>
+      <div class="going-bar" style="border:none;background:${isDark?'#161b22':'#eef1f4'}"><div class="going-fill" style="width:${w}%;background:${fill};border-radius:3px"></div></div>
       <div class="going-num" style="width:86px"><b>${fmt(Math.round(c.sum))}</b></div>
     </div>`;
-  }).join('') + (list.length>25?`<div style="font-size:11px;color:${txt};padding-top:4px">и ещё ${list.length-25} клиент(ов)…</div>`:'');
+  };
+  let html=list.slice(0,25).map((c,i)=>rowHtml(c,i,false)).join('');
+  if(list.length>25) html+=`<div style="font-size:11px;color:${txt};padding-top:4px">и ещё ${list.length-25} клиент(ов)…</div>`;
+  if(noMgr.length){
+    html+=`<div style="margin-top:10px;padding-top:8px;border-top:1px dashed ${isDark?'#30363d':'#d0d7de'};font-size:11.5px;font-weight:600;color:${txt}">Без менеджера · ${fmt(Math.round(totalNo))}<span class="hint"><button class="hint-btn" onclick="toggleHint(this,event)">?</button><span class="hint-box"><b>Как клиент закрепляется за менеджером</b><br>Связка живёт в таблице банка, лист <b>«Клиенты»</b>: строка — ИНН плательщика, колонка <b>«Менеджер»</b>. Пока колонка пустая, оплаты клиента идут в общую выручку, но лежат здесь, в конце списка.<br><br>Впишите фамилию менеджера — клиент уйдёт на его вкладку. Слово <b>«Исключить»</b> в той же колонке убирает плательщика из выручки совсем: внутренние переводы, собственные средства и подобное.<br><br>Справочник наполняется из Точка Банка раз в час, дашборд перечитывает данные каждые 5 минут.</span></span></div>`;
+    html+=noMgr.slice(0,10).map((c,i)=>rowHtml(c,i,true)).join('');
+    if(noMgr.length>10) html+=`<div style="font-size:11px;color:${txt};padding-top:4px">и ещё ${noMgr.length-10} клиент(ов) без менеджера…</div>`;
+  }
+  wrap.innerHTML=html;
 }
+
 
 // ===== КОНВЕРСИИ ПО ДНЯМ (отдел продаж) =====
 const SALES_CV_PAIRS=[
@@ -2593,9 +2625,14 @@ function renderSalesCvChart(){
   ).join('');
   document.getElementById('slCvSub').textContent='по дням · '+label;
   // средняя конверсия за месяц
-  const avg=(d.month[a]||0)>0?Math.round((d.month[b]||0)/d.month[a]*100):0;
+  // среднее дневных конверсий: берём только дни, где был знаменатель
+  const _cm={}; (d.days||[]).forEach(x=>{ _cm[x.d]=x.s; });
+  const _cvDays=Object.values(_cm).filter(x=>x&&x[a]>0).map(x=>x[b]/x[a]*100);
+  const avg=_cvDays.length?Math.round(_cvDays.reduce((x,y)=>x+y,0)/_cvDays.length):0;
   const avgEl=document.getElementById('slCvAvg');
   if(avgEl){ avgEl.textContent=avg+'%'; avgEl.style.color=c; }
+  const _hc=document.getElementById('hintCv');
+  if(_hc) _hc.innerHTML='<b>Как считается «средняя за месяц»</b><br>Конверсия считается отдельно за каждый день, где был знаменатель («'+SALES_STAGES[a]+'» больше нуля), и эти дневные проценты усредняются. Дни, когда знаменателя не было, в расчёт не идут.<br><br><b>Сейчас:</b> '+label+' — дней с данными '+_cvDays.length+', среднее по ним '+avg+'%.<br><br>Раньше итог месяца делился на итог месяца, и один крупный день перевешивал все остальные.';
   // дневные значения
   const [mName,yStr]=slSelMonth.split(' '); const year=+yStr, mm=_MNUM[mName]||1;
   const dim=new Date(year,mm,0).getDate();
@@ -2631,13 +2668,17 @@ function renderSalesDayChart(){
   if(!nn.includes(slDayStage)) slDayStage=nn[0];
   const c=col[slDayStage];
   // среднее в день за месяц (по прошедшим рабочим дням)
-  const pace=_paceInfo(slSelMonth);
-  const avgOf=i=>{ if(!pace.elapsed) return 0; const a=(month[i]||0)/pace.elapsed; return a>=10?Math.round(a):Math.round(a*10)/10; };
+  // среднее считаем только по дням, где показатель был больше нуля
+  const _dm={}; (d.days||[]).forEach(x=>{ _dm[x.d]=x.s; });
+  const daysWith=i=>Object.values(_dm).filter(x=>x&&x[i]>0).length;
+  const avgOf=i=>{ const k=daysWith(i); if(!k) return 0; const a=(month[i]||0)/k; return a>=10?Math.round(a):Math.round(a*10)/10; };
   document.getElementById('slDayTabs').innerHTML = stages.map((s,i)=> month[i]==null?'':
     `<button class="stage-btn${i===slDayStage?' active':''}" style="${i===slDayStage?('background:'+c+';border-color:'+c+';color:#fff'):''}" onclick="setSalesDayStage(${i})">${s} <span style="opacity:.72;font-weight:400">· ${avgOf(i)}</span></button>`).join('');
   document.getElementById('slDaySub').textContent='по дням · '+stages[slDayStage]+' · в плашках — среднее в день';
   const avgEl=document.getElementById('slDayAvg');
   if(avgEl){ avgEl.textContent=avgOf(slDayStage); avgEl.style.color=c; }
+  const _hd=document.getElementById('hintDay');
+  if(_hd) _hd.innerHTML='<b>Как считается «в среднем за день»</b><br>Сумма показателя за месяц делится на число дней, в которых этот показатель был больше нуля. Дни без активности — выходные, отпуск, дни без звонков — в расчёт не идут, иначе среднее занижалось бы.<br><br><b>Сейчас:</b> '+stages[slDayStage]+' — '+(month[slDayStage]||0)+' за '+daysWith(slDayStage)+' дн. с данными = '+avgOf(slDayStage)+' в среднем за день.<br><br>Цифра рядом с каждой плашкой считается так же, по своим дням.';
   const [mName,yStr]=slSelMonth.split(' '); const year=+yStr, mm=_MNUM[mName]||1;
   const dim=new Date(year,mm,0).getDate();
   const dmap={}; d.days.forEach(x=>{ dmap[x.d]=x.s; });
