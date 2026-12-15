@@ -2516,13 +2516,16 @@ function renderSalesTable(d, nn, cv){
 
 function setSalesDayStage(i){ slDayStage=i; renderSalesDayChart(); }
 
+// ===== ТЕХНИЧЕСКАЯ ТАБЛИЦА ДЛЯ ДАШБОРДОВ (Клиенты, Банк, Планы, _dashboard_store) =====
+const TECH_PUB = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQI9A527PexwXZ3yVrnd3IRBT-8s3L8Kd7E5QPBYMmgaUu0nnug13oMjYIbZWSrBPZfLTRwHSFltLOS/pub';
+const CLIENTS_GID=474173991, BANK_GID=1638135928, STORE_GID=1872828703;
+
 // ===== ВЫРУЧКА КЛИЕНТОВ (оплаты из Точка Банка через листы «Банк»/«Клиенты») =====
-const BANK_GID=1140493356, CLIENTS_GID=1705520636;
 let BANK_LIVE=null; // {payments:[{y,m,amt,inn,name}], mgrByInn, nameByInn}
 async function fetchBankLive(){
   const [bt,ct]=await Promise.all([
-    fetch(HR_PUB+'?gid='+BANK_GID+'&single=true&output=csv').then(r=>{ if(!r.ok) throw new Error('Банк HTTP '+r.status); return r.text(); }),
-    fetch(HR_PUB+'?gid='+CLIENTS_GID+'&single=true&output=csv').then(r=>{ if(!r.ok) throw new Error('Клиенты HTTP '+r.status); return r.text(); })
+    fetch(TECH_PUB+'?gid='+BANK_GID+'&single=true&output=csv').then(r=>{ if(!r.ok) throw new Error('Банк HTTP '+r.status); return r.text(); }),
+    fetch(TECH_PUB+'?gid='+CLIENTS_GID+'&single=true&output=csv').then(r=>{ if(!r.ok) throw new Error('Клиенты HTTP '+r.status); return r.text(); })
   ]);
   const brows=_csv(bt), crows=_csv(ct);
   const mgrByInn={}, mgrRawByInn={}, nameByInn={}, exclInn={};
@@ -2539,11 +2542,14 @@ async function fetchBankLive(){
   }
   const payments=[];
   for(let i=1;i<brows.length;i++){
-    const r=brows[i]; const dm=(r[0]||'').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if(!dm) continue;
+    const r=brows[i], ds=(r[0]||'').trim();
+    let y=0, m=0, dm=ds.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if(dm){ y=+dm[1]; m=+dm[2]; }
+    else { dm=ds.match(/^(\d{2})\.(\d{2})\.(\d{4})/); if(dm){ y=+dm[3]; m=+dm[2]; } }
+    if(!y||!m) continue;
     const amt=parseFloat(String(r[1]||'').replace(/\s/g,'').replace(',','.'))||0;
     if(amt<=0) continue;
-    payments.push({y:+dm[1], m:+dm[2], amt, inn:(r[2]||'').trim(), name:(r[3]||'').trim()});
+    payments.push({y, m, amt, inn:(r[2]||'').trim(), name:(r[3]||'').trim()});
   }
   BANK_LIVE={payments, mgrByInn, mgrRawByInn, nameByInn, exclInn};
 }
@@ -2606,7 +2612,7 @@ function renderClientRevenue(){
   let html=list.slice(0,25).map((c,i)=>rowHtml(c,i,false)).join('');
   if(list.length>25) html+=`<div style="font-size:11px;color:${txt};padding-top:4px">и ещё ${list.length-25} клиент(ов)…</div>`;
   if(noMgr.length){
-    html+=`<div style="margin-top:10px;padding-top:8px;border-top:1px dashed ${isDark?'#30363d':'#d0d7de'};font-size:11.5px;font-weight:600;color:${txt}">Без менеджера · ${fmt(Math.round(totalNo))}<span class="hint"><button class="hint-btn" onclick="toggleHint(this,event)">?</button><span class="hint-box"><b>Как клиент закрепляется за менеджером</b><br>Связка живёт в листе <b>«Клиенты»</b> — он лежит в той же Google-таблице, что и КОПы найма (там же листы «Банк» и «Планы»), отдельной таблицы под банк нет. Строка — один плательщик, колонки: ИНН | Название | <b>Менеджер</b>. Пока колонка пустая, оплаты клиента идут в общую выручку, но лежат здесь, в конце списка.<br><br>Впишите фамилию менеджера — клиент уйдёт на его вкладку. Слово <b>«Исключить»</b> в той же колонке убирает плательщика из выручки совсем: внутренние переводы, собственные средства и подобное.<br><br>Сам список плательщиков наполняется из Точка Банка автоматически раз в час (Apps Script <b>syncTochka</b>), менеджера в колонку вписывают вручную. Дашборд перечитывает данные каждые 5 минут.</span></span></div>`;
+    html+=`<div style="margin-top:10px;padding-top:8px;border-top:1px dashed ${isDark?'#30363d':'#d0d7de'};font-size:11.5px;font-weight:600;color:${txt}">Без менеджера · ${fmt(Math.round(totalNo))}<span class="hint"><button class="hint-btn" onclick="toggleHint(this,event)">?</button><span class="hint-box"><b>Как клиент закрепляется за менеджером</b><br>Связка живёт в листе <b>«Клиенты»</b> в таблице <b>«Техническая таблица для дашбордов»</b> (там же лежат листы «Банк» и «Планы»). Строка — один плательщик, колонки: ИНН | Название | <b>Менеджер</b>. Пока колонка пустая, оплаты клиента идут в общую выручку, но лежат здесь, в конце списка.<br><br>Впишите фамилию менеджера — клиент уйдёт на его вкладку. Слово <b>«Исключить»</b> в той же колонке убирает плательщика из выручки совсем: внутренние переводы, собственные средства и подобное.<br><br>Сам список плательщиков наполняется из Точка Банка автоматически раз в час (Apps Script <b>syncTochka</b>), менеджера в колонку вписывают вручную. Дашборд перечитывает данные каждые 5 минут.</span></span></div>`;
     html+=noMgr.slice(0,10).map((c,i)=>rowHtml(c,i,true)).join('');
     if(noMgr.length>10) html+=`<div style="font-size:11px;color:${txt};padding-top:4px">и ещё ${noMgr.length-10} клиент(ов) без менеджера…</div>`;
   }
@@ -2912,14 +2918,14 @@ async function fetchLiveData() {
 
 // ===== LIVE: КОПы найма и отдела продаж из опубликованных Google-таблиц =====
 const HR_PUB   = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRpRaqowaxkdeK1EsVEjQxzbkcvvAJNg09lOLtUIGW-0To7m52q39vobnSBOeZYhsyIM_MldcNe7Oie/pub';
-const HR_GID   = 584545826; // лист «КОПы МОП удаленно» (все вакансии колонками)
-const HR_PLANS_GID = 288015708; // лист «Планы»: Вакансия | Этап | месяцы…
+const HR_GID   = 584545826; // лист «КОПы» в «Таблице найма» (все вакансии колонками)
+const HR_PLANS_GID = 2112379813; // лист «Планы» в «Технической таблице для дашбордов»
 let HR_PLANS = {}; // {vac:{'Июль 2026':{stageIdx:число}}}
 
-// Планы найма из листа «Планы» таблицы найма
+// Планы найма из листа «Планы» технической таблицы
 function _normTxt(s){ return String(s||'').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim(); }
 async function fetchHRPlans(){
-  const resp=await fetch(HR_PUB+'?gid='+HR_PLANS_GID+'&single=true&output=csv');
+  const resp=await fetch(TECH_PUB+'?gid='+HR_PLANS_GID+'&single=true&output=csv');
   if(!resp.ok) throw new Error('Планы HTTP '+resp.status);
   const rows=_csv(await resp.text());
   if(rows.length<2) return;
@@ -3150,15 +3156,23 @@ function initSortable(){
 }
 
 // ===== INIT =====
-// ===== ОБЩЕЕ ХРАНИЛИЩЕ РУЧНЫХ ЗНАЧЕНИЙ (Google Apps Script → лист «_dashboard_store») =====
-// Планы найма, дата выхода и 2-нед. план менеджера сохраняются в таблицу и видны на всех устройствах.
-const STORE_URL='https://script.google.com/macros/s/AKfycbxIvWp0iibfXBmHykPUyDOtw3rEJ29DN04WS-9EPxQaGzwUWNh9lc9L2KwEDAaelvgw/exec';
+// ===== ОБЩЕЕ ХРАНИЛИЩЕ РУЧНЫХ ЗНАЧЕНИЙ (лист «_dashboard_store» в «Технической таблице для дашбордов») =====
+// Чтение — напрямую из опубликованного CSV; запись между устройствами — через STORE_URL (Apps Script Web App).
+const STORE_URL='';
 let _store=null;
 async function loadStore(){
+  const base={};
+  try{
+    const rc=await fetch(TECH_PUB+'?gid='+STORE_GID+'&single=true&output=csv');
+    if(rc.ok){
+      _csv(await rc.text()).forEach(r=>{ const k=(r[0]||'').trim(); if(k) base[k]=r[1]!=null?String(r[1]):''; });
+      _store=base;
+    }
+  }catch(e){}
   if(!STORE_URL) return;
   try{
     const r=await fetch(STORE_URL+'?t='+Date.now());
-    if(r.ok) _store=await r.json();
+    if(r.ok) _store=Object.assign(base, await r.json());
   }catch(e){ console.warn('⚠️ Хранилище недоступно:', e.message); }
 }
 function storeGet(k){ return _store&&Object.prototype.hasOwnProperty.call(_store,k)&&_store[k]!==''?String(_store[k]):null; }
