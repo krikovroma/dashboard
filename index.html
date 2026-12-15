@@ -1598,7 +1598,8 @@ const mopMonthsList = [
   'Ноябрь 2024','Декабрь 2024','Январь 2025','Февраль 2025','Март 2025','Апрель 2025',
   'Май 2025','Июнь 2025','Июль 2025','Август 2025','Сентябрь 2025','Октябрь 2025',
   'Ноябрь 2025','Декабрь 2025','Январь 2026','Февраль 2026','Март 2026','Апрель 2026',
-  'Май 2026','Июнь 2026','Июль 2026','Август 2026'
+  'Май 2026','Июнь 2026','Июль 2026','Август 2026',
+  'Сентябрь 2026','Октябрь 2026','Ноябрь 2026','Декабрь 2026'
 ];
 let mopSelMonth = 'Июнь 2026';
 
@@ -2009,11 +2010,12 @@ function _mgrKey(name){
   const k=(name.split(' ')[0]||name).toLowerCase().replace(/[а-яё]/g,c=>T[c]!==undefined?T[c]:c).replace(/[^a-z0-9]/g,'');
   return k||'mgr';
 }
+function _isSalesSkipBlock(c0){
+  return !c0 || !/\s/.test(c0) || /ИТОГО|КОПы\s+отдела|найм\s/i.test(c0) || SALES_MGRS_SKIP.indexOf(c0)>=0;
+}
 function _salesBlockMgr(c0,c1){
   if(!c0 || c0!==c1) return null;
-  if(!/\s/.test(c0)) return null;
-  if(/ИТОГО/i.test(c0)) return null;
-  if(SALES_MGRS_SKIP.indexOf(c0)>=0) return null;
+  if(_isSalesSkipBlock(c0)) return null;
   let m=SALES_MGRS.find(x=>x.key!=='all' && (x.name===c0 || c0.indexOf(x.name.split(' ')[0])===0));
   if(m) return m;
   let key=_mgrKey(c0), base=key, n=2;
@@ -2083,7 +2085,8 @@ const SALES_DATA = {
 // Список месяцев для переключателя (как в найме)
 const salesMonthsList = [
   'Январь 2026','Февраль 2026','Март 2026','Апрель 2026','Май 2026',
-  'Июнь 2026','Июль 2026','Август 2026'
+  'Июнь 2026','Июль 2026','Август 2026',
+  'Сентябрь 2026','Октябрь 2026','Ноябрь 2026','Декабрь 2026'
 ];
 let slMgr = 'sizova';
 let slSelMonth = 'Июль 2026';
@@ -2522,13 +2525,17 @@ async function fetchBankLive(){
     fetch(HR_PUB+'?gid='+CLIENTS_GID+'&single=true&output=csv').then(r=>{ if(!r.ok) throw new Error('Клиенты HTTP '+r.status); return r.text(); })
   ]);
   const brows=_csv(bt), crows=_csv(ct);
-  const mgrByInn={}, nameByInn={}, exclInn={};
+  const mgrByInn={}, mgrRawByInn={}, nameByInn={}, exclInn={};
   for(let i=1;i<crows.length;i++){
     const inn=(crows[i][0]||'').trim(); if(!inn) continue;
     nameByInn[inn]=(crows[i][1]||'').trim();
     const mm=(crows[i][2]||'').trim();
     if(/^исключить/i.test(mm)){ exclInn[inn]=true; continue; } // «Исключить» в колонке «Менеджер» → не считать выручкой (внутренние пополнения и т.п.)
-    if(mm){ const f=SALES_MGRS.find(x=>x.key!=='all'&&mm.indexOf(x.name.split(' ')[0])===0); if(f) mgrByInn[inn]=f.key; }
+    if(mm){
+      mgrRawByInn[inn]=mm;
+      const f=SALES_MGRS.find(x=>x.key!=='all'&&mm.indexOf(x.name.split(' ')[0])===0);
+      if(f) mgrByInn[inn]=f.key;
+    }
   }
   const payments=[];
   for(let i=1;i<brows.length;i++){
@@ -2538,7 +2545,7 @@ async function fetchBankLive(){
     if(amt<=0) continue;
     payments.push({y:+dm[1], m:+dm[2], amt, inn:(r[2]||'').trim(), name:(r[3]||'').trim()});
   }
-  BANK_LIVE={payments, mgrByInn, nameByInn, exclInn};
+  BANK_LIVE={payments, mgrByInn, mgrRawByInn, nameByInn, exclInn};
 }
 function _clientShort(s){
   s=String(s||'').replace(/индивидуальный предприниматель/gi,'ИП').replace(/\s+/g,' ').trim();
@@ -2564,7 +2571,12 @@ function renderClientRevenue(){
   BANK_LIVE.payments.forEach(p=>{
     if(p.y!==year||p.m!==mm) return;
     if(BANK_LIVE.exclInn[p.inn]) return; // исключённые плательщики («Исключить» в листе «Клиенты»)
-    const mgr=BANK_LIVE.mgrByInn[p.inn]||null;
+    let mgr=BANK_LIVE.mgrByInn[p.inn]||null;
+    if(!mgr && BANK_LIVE.mgrRawByInn && BANK_LIVE.mgrRawByInn[p.inn]){
+      const raw=BANK_LIVE.mgrRawByInn[p.inn];
+      const f=SALES_MGRS.find(x=>x.key!=='all'&&raw.indexOf(x.name.split(' ')[0])===0);
+      if(f){ mgr=f.key; BANK_LIVE.mgrByInn[p.inn]=mgr; }
+    }
     if(slMgr!=='all' && mgr!==slMgr) return;
     const key=p.inn||p.name;
     const o=(byInn[key]=byInn[key]||{sum:0,mgr:mgr,name:BANK_LIVE.nameByInn[p.inn]||p.name||p.inn});
@@ -2930,7 +2942,8 @@ async function fetchHRPlans(){
 const SALES_PUB = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSlMBb7dpLR0GM7jy0JwjA63qGnCcYCmTCxyYKYKPVki1mViadV3v4DR5gGnhQxjBRPzvFP8SImAW_t/pub';
 const SALES_SHEETS = { // месячные листы КОПов продаж → gid
   'Январь 2026':435720990,'Февраль 2026':980561998,'Март 2026':759152786,
-  'Апрель 2026':33124323,'Июнь 2026':2133597092,'Июль 2026':154591457,'Август 2026':1283900942
+  'Апрель 2026':33124323,'Июнь 2026':2133597092,'Июль 2026':154591457,'Август 2026':1471126878,
+  'Сентябрь 2026':1816038441,'Октябрь 2026':1923326323,'Ноябрь 2026':1700050084,'Декабрь 2026':984661142
 };
 function _num(s){ if(s==null) return 0; const v=parseInt(String(s).replace(/[^\d-]/g,'')); return isNaN(v)?0:v; }
 const _MN_FULL=['','Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
@@ -2992,24 +3005,34 @@ async function fetchHRLive(){
 // --- Продажи: месячные листы, блоки менеджеров, планы из «Накопленный итог» ---
 function _parseSalesSheet(rows, monthName, out){
   if(!rows||!rows.length) return;
+  const mmPad=String(_MNUM[(monthName||'').split(' ')[0]]||0).padStart(2,'0');
   const dayCol={};
-  (rows[0]||[]).forEach((c,i)=>{ const m=(c||'').trim().match(/^(\d{2})\.(\d{2})$/); if(m) dayCol[i]=m[1]+'.'+m[2]; });
+  (rows[0]||[]).forEach((c,i)=>{
+    const s=(c||'').trim();
+    let m=s.match(/^(\d{2})\.(\d{2})$/);
+    if(m){ dayCol[i]=m[1]+'.'+m[2]; return; }
+    m=s.match(/^(\d{1,2})\s+[а-яё]+\.?$/i); // формат с окт. 2026: «1 окт.», «15 дек.»
+    if(m && mmPad!=='00') dayCol[i]=String(+m[1]).padStart(2,'0')+'.'+mmPad;
+  });
   const dayIdx=Object.keys(dayCol).map(Number);
   if(!dayIdx.length) return;
   const METRIC={'Факт холодные звонки':0,'Общее КП':1,'Дожимы':2,'Назначено встреч':3,'Встреча':4,'Договор':5,'Новый клиент':6};
-  let cur=null, planCtx='';
+  let cur=null, planCtx='', skipSec=false;
   for(const r of rows){
     const c0=(r[0]||'').trim(), c1=(r[1]||'').trim(), c2=(r[2]||'').trim(), c3=(r[3]||'').trim(), c4=(r[4]||'').trim();
     if(c0 && c0!=='0'){
-      const mgr=_salesBlockMgr(c0,c1) || SALES_MGRS.find(x=>x.key!=='all' && c0.indexOf(x.name.split(' ')[0])===0);
+      const mgr=_isSalesSkipBlock(c0) ? null : (_salesBlockMgr(c0,c1) || SALES_MGRS.find(x=>x.key!=='all' && c0.indexOf(x.name.split(' ')[0])===0));
       if(mgr){
         cur={month:Array(7).fill(0),plan:Array(7).fill(null),money:{oplaty:0,oplatyP:null,pribyl:0,pribylP:null,premiya:0,premiyaP:null},prihod:0,_days:{},_prihodDays:{},_oplatyDays:{}};
         (out[mgr.key]=out[mgr.key]||{})[monthName]=cur;
       } else cur=null;
-      planCtx='';
+      planCtx=''; skipSec=false;
       continue;
     }
     if(!cur) continue;
+    // после «Накопленный итог» идут сводные блоки «Конверсии» и «Идем на» (в колонки дат пишутся План/Факт/Прогноз)
+    if(c1==='Конверсии' || c1==='Идем на' || c1==='Идём на'){ skipSec=true; continue; }
+    if(skipSec) continue;
     if(c4==='план'){
       const val=_num(r[5]);
       if(c2) planCtx=c2;
@@ -3019,7 +3042,7 @@ function _parseSalesSheet(rows, monthName, out){
       else if(planCtx==='Встречи'&&c3==='Проведено') cur.plan[4]=val;
       else if(c2.indexOf('Договоры')===0) cur.plan[5]=val;
       else if(c2==='Новые клиенты') cur.plan[6]=val;
-      else if(c2==='Оплаты') cur.money.oplatyP=val;
+      else if(c2==='Оплаты' || (planCtx==='Оплаты' && (c3==='Действующие'||c3==='Новые'))) cur.money.oplatyP=(cur.money.oplatyP||0)+val;
       else if(c2.indexOf('Прибыль')===0) cur.money.pribylP=val;
       else if(c2==='Премия менеджера') cur.money.premiyaP=val;
       continue;
@@ -3034,7 +3057,7 @@ function _parseSalesSheet(rows, monthName, out){
         cur.month[si]+=v;
         if(v>0)(cur._days[dayCol[ci]]=cur._days[dayCol[ci]]||Array(7).fill(0))[si]+=v;
       });
-    } else if(mlbl==='Оплаты сегодня' || mlbl.indexOf('Оплаты ')===0){ dayIdx.forEach(ci=>{ const v=_num(r[ci]); cur.money.oplaty+=v; if(v>0) cur._oplatyDays[dayCol[ci]]=(cur._oplatyDays[dayCol[ci]]||0)+v; }); }
+    } else if(mlbl==='Оплаты сегодня' || (mlbl.indexOf('Оплаты ')===0 && mlbl!=='Оплаты выручка')){ dayIdx.forEach(ci=>{ const v=_num(r[ci]); cur.money.oplaty+=v; if(v>0) cur._oplatyDays[dayCol[ci]]=(cur._oplatyDays[dayCol[ci]]||0)+v; }); }
     else if(mlbl==='Приходов товара сегодня'){ dayIdx.forEach(ci=>{ const v=_num(r[ci]); cur.prihod+=v; if(v>0) cur._prihodDays[dayCol[ci]]=(cur._prihodDays[dayCol[ci]]||0)+v; }); }
     else if(mlbl==='Прибыль по оплаченным'){ dayIdx.forEach(ci=>cur.money.pribyl+=_num(r[ci])); }
     else if(mlbl==='Премия менеджера'){ dayIdx.forEach(ci=>cur.money.premiya+=_num(r[ci])); }
