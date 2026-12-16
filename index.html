@@ -55,6 +55,28 @@ body.dark .bank-auth-btn.secondary:hover { background:#21262d;color:#e6edf3;bord
 body.dark .bank-auth-box { border-color:#30363d;background:#0d1117; }
 body.dark .bank-auth-msg { color:#8b949e; }
 
+/* FULL-PAGE GOOGLE AUTH GATE */
+body.auth-locked #deptTabs,
+body.auth-locked .dept-section,
+body.auth-locked #liveBadge,
+body.auth-locked #actualLabel,
+body.auth-locked #headerSignOutBtn { display:none !important; }
+#authGate { display:none; min-height:calc(100vh - 64px); align-items:center; justify-content:center; padding:24px; }
+body.auth-locked #authGate { display:flex; }
+.auth-gate-card { width:100%; max-width:420px; background:#ffffff; border:1px solid #d0d7de; border-radius:12px; padding:28px 26px; box-shadow:0 8px 28px rgba(0,0,0,.08); display:flex; flex-direction:column; gap:14px; text-align:left; }
+.auth-gate-head { display:flex; align-items:center; gap:12px; }
+.auth-gate-title { font-size:18px; font-weight:700; color:#24292f; }
+.auth-gate-sub { font-size:12px; color:#57606a; margin-top:2px; }
+.auth-gate-desc { font-size:13px; color:#57606a; line-height:1.5; }
+.auth-gate-err { font-size:12px; color:#cf222e; background:#ffebe9; border:1px solid #ff818266; border-radius:7px; padding:9px 11px; line-height:1.45; display:none; }
+.auth-gate-err.show { display:block; }
+.auth-gate-actions { display:flex; align-items:center; gap:10px; margin-top:2px; }
+.auth-gate-actions .bank-auth-btn { padding:9px 16px; font-size:13px; }
+body.dark .auth-gate-card { background:#161b22; border-color:#30363d; box-shadow:0 8px 28px rgba(0,0,0,.45); }
+body.dark .auth-gate-title { color:#f0f6fc; }
+body.dark .auth-gate-sub, body.dark .auth-gate-desc { color:#8b949e; }
+body.dark .auth-gate-err { color:#ff7b72; background:#3d1a1e; border-color:#f8514966; }
+
 /* DEPT SECTIONS */
 .dept-section { display:none; }
 .dept-section.active { display:block; }
@@ -294,7 +316,7 @@ body.dark .badge { background:#1f6feb; }
 body.dark ::-webkit-scrollbar-thumb { background:#30363d; }
 </style>
 </head>
-<body>
+<body class="auth-locked">
 
 <!-- HEADER -->
 <div class="header">
@@ -302,13 +324,32 @@ body.dark ::-webkit-scrollbar-thumb { background:#30363d; }
     <div class="logo">📊</div>
     <div>
       <div class="h-title">Бизнес-дашборд</div>
-      <div class="h-sub">Складской бизнес · Июль 2025 – Апрель 2026</div>
+      <div class="h-sub">Складской бизнес · закрытый доступ</div>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:10px;">
     <span id="actualLabel" style="font-size:11px;color:#57606a;white-space:nowrap"></span>
     <span class="badge" id="liveBadge">● Live</span>
+    <button id="headerSignOutBtn" class="bank-auth-btn secondary" onclick="googleSignOut()" title="Выйти из Google-аккаунта и скрыть данные">Выйти</button>
     <button id="themeToggle" onclick="toggleTheme()" title="Переключить тему" style="background:none;border:1px solid #d0d7de;border-radius:6px;padding:5px 10px;font-size:16px;cursor:pointer;line-height:1;color:inherit;">🌙</button>
+  </div>
+</div>
+
+<!-- FULL-PAGE AUTH GATE -->
+<div id="authGate">
+  <div class="auth-gate-card">
+    <div class="auth-gate-head">
+      <div class="logo">🔒</div>
+      <div>
+        <div class="auth-gate-title">Вход в Бизнес-дашборд</div>
+        <div class="auth-gate-sub">Закрытые данные Google Таблиц</div>
+      </div>
+    </div>
+    <div class="auth-gate-desc" id="authGateDesc">Войдите через Google-аккаунт, которому выдан доступ к таблицам дашборда. Без входа данные не загружаются.</div>
+    <div class="auth-gate-err" id="authGateErr"></div>
+    <div class="auth-gate-actions">
+      <button id="authGateBtn" class="bank-auth-btn" onclick="googleSignIn('select_account')">Войти через Google</button>
+    </div>
   </div>
 </div>
 
@@ -801,42 +842,10 @@ body.dark ::-webkit-scrollbar-thumb { background:#30363d; }
 
 <script>
 // ===== DATA =====
-let months = [
-  { name:'Июл\'25', full:'Июль 2025',   revenueP:4650925, revenueF:3671956, marginP:3262490, marginF:2369166, unitsP:115470, unitsF:93379,  rentaP:70, rentaF:65,
-    weeks:[{n:'Нед.27',rP:1120950,rF:894902,ex:80},{n:'Нед.28',rP:1193460,rF:840312,ex:70},{n:'Нед.29',rP:1060720,rF:772882,ex:73},{n:'Нед.30',rP:1013930,rF:938780,ex:93}],
-    days:[{d:'01.07',rP:152290,rF:154080,rt:66},{d:'02.07',rP:140000,rF:62510,rt:30},{d:'03.07',rP:173500,rF:97846,rt:54},{d:'04.07',rP:183900,rF:139000,rt:63},{d:'05.07',rP:145660,rF:166116,rt:73},{d:'06.07',rP:175350,rF:137350,rt:68},{d:'07.07',rP:168750,rF:114000,rt:68},{d:'08.07',rP:174140,rF:149056,rt:69},{d:'09.07',rP:151600,rF:119600,rt:68},{d:'10.07',rP:181260,rF:69390,rt:45},{d:'11.07',rP:195980,rF:145456,rt:65},{d:'12.07',rP:150740,rF:100940,rt:52},{d:'13.07',rP:170990,rF:141870,rt:68},{d:'14.07',rP:132600,rF:98704,rt:52},{d:'15.07',rP:159720,rF:73200,rt:42},{d:'16.07',rP:159720,rF:113078,rt:63},{d:'17.07',rP:232600,rF:143500,rt:65},{d:'18.07',rP:157920,rF:136320,rt:74},{d:'19.07',rP:102960,rF:98640,rt:65},{d:'20.07',rP:115200,rF:109440,rt:69},{d:'21.07',rP:92160,rF:92160,rt:66},{d:'22.07',rP:128628,rF:131628,rt:72},{d:'23.07',rP:100140,rF:95100,rt:64},{d:'24.07',rP:182680,rF:182680,rt:68},{d:'25.07',rP:152000,rF:139760,rt:66},{d:'26.07',rP:144792,rF:136152,rt:64},{d:'27.07',rP:213530,rF:161300,rt:68},{d:'28.07',rP:164680,rF:147145,rt:68},{d:'29.07',rP:187435,rF:191935,rt:74},{d:'30.07',rP:60000,rF:24000,rt:12}]
-  },
-  { name:'Авг\'25', full:'Август 2025',  revenueP:3112197, revenueF:2638150, marginP:2069879, marginF:1633003, unitsP:82055,  unitsF:76573,  rentaP:67, rentaF:62,
-    weeks:[{n:'Нед.31',rP:698250,rF:609210,ex:87},{n:'Нед.32',rP:952935,rF:810270,ex:85},{n:'Нед.33',rP:749990,rF:606728,ex:81},{n:'Нед.34',rP:611549,rF:543030,ex:89},{n:'Нед.35',rP:511588,rF:431992,ex:84}],
-    days:[{d:'01.08',rP:104500,rF:104500,rt:49},{d:'02.08',rP:68830,rF:44350,rt:-17},{d:'03.08',rP:112805,rF:97280,rt:64},{d:'04.08',rP:143800,rF:139940,rt:68},{d:'05.08',rP:140225,rF:71260,rt:51},{d:'06.08',rP:175710,rF:130350,rt:66},{d:'07.08',rP:149040,rF:124560,rt:65},{d:'08.08',rP:115200,rF:126000,rt:73},{d:'09.08',rP:117360,rF:113760,rt:69},{d:'10.08',rP:111600,rF:104400,rt:70},{d:'11.08',rP:115200,rF:75600,rt:58},{d:'12.08',rP:129560,rF:106640,rt:62},{d:'13.08',rP:162180,rF:86568,rt:68},{d:'14.08',rP:87750,rF:96715,rt:63},{d:'15.08',rP:97625,rF:85525,rt:62},{d:'16.08',rP:99825,rF:99000,rt:58},{d:'17.08',rP:57850,rF:56680,rt:62},{d:'18.08',rP:108935,rF:109520,rt:67},{d:'19.08',rP:146000,rF:144056,rt:73},{d:'20.08',rP:80820,rF:63804,rt:60},{d:'21.08',rP:99510,rF:79328,rt:49},{d:'23.08',rP:114759,rF:100377,rt:70},{d:'24.08',rP:61525,rF:45945,rt:31},{d:'25.08',rP:97624,rF:95020,rt:67},{d:'26.08',rP:69178,rF:75900,rt:54},{d:'27.08',rP:103220,rF:73624,rt:60},{d:'28.08',rP:88206,rF:57176,rt:55},{d:'29.08',rP:153360,rF:130272,rt:70}]
-  },
-  { name:'Сен\'25', full:'Сентябрь 2025', revenueP:2444947, revenueF:2026717, marginP:1681410, marginF:1250747, unitsP:46851,  unitsF:39932,  rentaP:69, rentaF:62,
-    weeks:[{n:'Нед.36',rP:462566,rF:423782,ex:92},{n:'Нед.37',rP:917619,rF:780962,ex:85},{n:'Нед.38',rP:953192,rF:749873,ex:79},{n:'Нед.39',rP:40870,rF:46900,ex:115}],
-    days:[{d:'01.09',rP:21802,rF:10480,rt:-115},{d:'02.09',rP:41098,rF:38742,rt:39},{d:'03.09',rP:89775,rF:80053,rt:66},{d:'04.09',rP:173514,rF:174714,rt:77},{d:'05.09',rP:119817,rF:106833,rt:66},{d:'06.09',rP:16560,rF:12960,rt:-7},{d:'08.09',rP:105120,rF:106704,rt:67},{d:'09.09',rP:124920,rF:111672,rt:67},{d:'10.09',rP:133159,rF:102120,rt:61},{d:'11.09',rP:171440,rF:144148,rt:68},{d:'12.09',rP:154035,rF:133693,rt:66},{d:'13.09',rP:138405,rF:108825,rt:70},{d:'14.09',rP:90540,rF:73800,rt:61},{d:'15.09',rP:213810,rF:207876,rt:75},{d:'16.09',rP:169350,rF:124507,rt:62},{d:'17.09',rP:129317,rF:69217,rt:40},{d:'18.09',rP:75030,rF:75030,rt:49},{d:'19.09',rP:155006,rF:153224,rt:71},{d:'20.09',rP:108859,rF:85792,rt:58},{d:'21.09',rP:101820,rF:34227,rt:26},{d:'23.09',rP:40870,rF:46900,rt:42},{d:'29.09',rP:25200,rF:25200,rt:21}]
-  },
-  { name:'Окт\'25', full:'Октябрь 2025', revenueP:3817029, revenueF:3745095, marginP:2764063, marginF:2587191, unitsP:87783,  unitsF:87233,  rentaP:72, rentaF:69,
-    weeks:[{n:'Нед.40',rP:105120,rF:59620,ex:57},{n:'Нед.41',rP:773281,rF:764627,ex:99},{n:'Нед.42',rP:926095,rF:897447,ex:97}],
-    days:[{d:'01.10',rP:32500,rF:32500,rt:44},{d:'06.10',rP:89620,rF:71870,rt:63},{d:'07.10',rP:57841,rF:62139,rt:61},{d:'08.10',rP:145622,rF:151742,rt:74},{d:'09.10',rP:126774,rF:120522,rt:68},{d:'10.10',rP:148580,rF:161380,rt:74},{d:'11.10',rP:121314,rF:119764,rt:69},{d:'12.10',rP:83530,rF:77210,rt:62},{d:'13.10',rP:147026,rF:145968,rt:75},{d:'14.10',rP:173400,rF:152220,rt:69},{d:'15.10',rP:35775,rF:32070,rt:17},{d:'16.10',rP:117140,rF:116380,rt:65},{d:'17.10',rP:179110,rF:199385,rt:76},{d:'18.10',rP:141716,rF:137796,rt:70},{d:'19.10',rP:131928,rF:113628,rt:70},{d:'20.10',rP:176156,rF:181971,rt:77},{d:'21.10',rP:219286,rF:225476,rt:77},{d:'22.10',rP:256059,rF:249129,rt:77},{d:'23.10',rP:182728,rF:193078,rt:73},{d:'24.10',rP:195536,rF:188421,rt:66}]
-  },
-  { name:'Ноя\'25', full:'Ноябрь 2025',  revenueP:5498612, revenueF:5223789, marginP:3609527, marginF:3393663, unitsP:154854, unitsF:145936, rentaP:63, rentaF:65, weeks:[], days:[] },
-  { name:'Дек\'25', full:'Декабрь 2025', revenueP:5588501, revenueF:5255830, marginP:3672656, marginF:3371762, unitsP:136517, unitsF:126695, rentaP:63, rentaF:64, weeks:[], days:[] },
-  { name:'Янв\'26', full:'Январь 2026',  revenueP:1759694, revenueF:1782417, marginP:833139,  marginF:854104,  unitsP:52981,  unitsF:53316,  rentaP:47, rentaF:48, weeks:[], days:[] },
-  { name:'Фев\'26', full:'Февраль 2026', revenueP:3327822, revenueF:3070008, marginP:2023673, marginF:1787218, unitsP:80415,  unitsF:74229,  rentaP:61, rentaF:58, weeks:[], days:[] },
-  { name:'Мар\'26', full:'Март 2026',    revenueP:4133606, revenueF:3918865, marginP:2829029, marginF:2627996, unitsP:77241,  unitsF:72721,  rentaP:63, rentaF:67, weeks:[], days:[] },
-  { name:'Апр\'26', full:'Апрель 2026',  revenueP:2275003, revenueF:2232178, marginP:1354344, marginF:1335970, unitsP:null,   unitsF:null,   rentaP:60, rentaF:60, weeks:[], days:[] },
-];
+let months = [];
 
 // All weeks combined (for rolling weekly chart)
-let allWeeks = [
-  {n:'Нед.27',rP:1120950,rF:894902,ex:80,mi:0},{n:'Нед.28',rP:1193460,rF:840312,ex:70,mi:0},
-  {n:'Нед.29',rP:1060720,rF:772882,ex:73,mi:0},{n:'Нед.30',rP:1013930,rF:938780,ex:93,mi:0},
-  {n:'Нед.31',rP:698250, rF:609210, ex:87,mi:1},{n:'Нед.32',rP:952935, rF:810270, ex:85,mi:1},
-  {n:'Нед.33',rP:749990, rF:606728, ex:81,mi:1},{n:'Нед.34',rP:611549, rF:543030, ex:89,mi:1},
-  {n:'Нед.35',rP:511588, rF:431992, ex:84,mi:1},{n:'Нед.36',rP:462566, rF:423782, ex:92,mi:2},
-  {n:'Нед.37',rP:917619, rF:780962, ex:85,mi:2},{n:'Нед.38',rP:953192, rF:749873, ex:79,mi:2},
-  {n:'Нед.39',rP:40870,  rF:46900,  ex:115,mi:2},{n:'Нед.40',rP:105120, rF:59620,  ex:57,mi:3},
-  {n:'Нед.41',rP:773281, rF:764627, ex:99,mi:3},{n:'Нед.42',rP:926095, rF:897447, ex:97,mi:3},
-];
+let allWeeks = [];
 
 // Returns up to 10 weeks centered on / starting from a month
 function getWeeks10(monthIdx) {
@@ -1549,24 +1558,7 @@ function renderFin(){
 // ===== КОПы (ключевые операционные показатели) =====
 // Данные из листа «КОпы» таблицы найма. Итоги воронки = строки «Месяц» листа.
 // Структура: VAC_DATA[вакансия][месяц] = {month:[итоги этапов], weeks:[...], days:[...]}
-const VAC_DATA = {
-  mopy:{
-    "Февраль 2026":{month:[299,62,23,null,11,0,null],weeks:[{w:"10.02–13.02",s:[83,9,5,0,1,0,0]},{w:"16.02–20.02",s:[122,31,11,0,6,0,0]},{w:"24.02–27.02",s:[94,22,7,0,4,0,0]}],days:[{d:"10.02",s:[17,0,0,0,0,0,0]},{d:"11.02",s:[20,5,3,0,1,0,0]},{d:"12.02",s:[28,1,1,0,0,0,0]},{d:"13.02",s:[18,3,1,0,0,0,0]},{d:"16.02",s:[32,4,1,0,0,0,0]},{d:"17.02",s:[24,7,3,0,3,0,0]},{d:"18.02",s:[30,10,4,0,2,0,0]},{d:"19.02",s:[21,5,3,0,1,0,0]},{d:"20.02",s:[15,5,0,0,0,0,0]},{d:"24.02",s:[15,5,2,0,2,0,0]},{d:"25.02",s:[31,3,1,0,0,0,0]},{d:"26.02",s:[23,10,1,0,1,0,0]},{d:"27.02",s:[25,4,3,0,1,0,0]}]},
-    "Июнь 2026":{month:[85,66,47,40,20,4,1],weeks:[{w:"05.06–05.06",s:[12,0,0,0,0,0,0]},{w:"08.06–11.06",s:[32,26,19,19,7,1,1]},{w:"15.06–19.06",s:[34,32,23,20,12,3,0]},{w:"25.06–26.06",s:[6,2,2,0,0,0,0]},{w:"29.06–30.06",s:[1,6,3,1,1,0,0]}],days:[{d:"05.06",s:[12,0,0,0,0,0,0]},{d:"08.06",s:[14,6,2,2,2,1,1]},{d:"09.06",s:[8,10,9,9,4,0,0]},{d:"10.06",s:[2,6,4,4,1,0,0]},{d:"11.06",s:[8,4,4,4,0,0,0]},{d:"15.06",s:[7,3,2,2,1,0,0]},{d:"16.06",s:[9,6,4,4,2,0,0]},{d:"17.06",s:[10,6,5,5,2,0,0]},{d:"18.06",s:[8,11,7,5,5,2,0]},{d:"19.06",s:[0,6,5,4,2,1,0]},{d:"25.06",s:[3,0,0,0,0,0,0]},{d:"26.06",s:[3,2,2,0,0,0,0]},{d:"29.06",s:[1,5,2,0,0,0,0]},{d:"30.06",s:[0,1,1,1,1,0,0]}]},
-    "Июль 2026":{month:[25,20,5,2,2,0,0],weeks:[{w:"01.07–03.07",s:[25,12,5,2,2,0,0]},{w:"06.07–06.07",s:[0,8,0,0,0,0,0]}],days:[{d:"01.07",s:[8,0,0,0,0,0,0]},{d:"02.07",s:[7,6,3,0,0,0,0]},{d:"03.07",s:[10,6,2,2,2,0,0]},{d:"06.07",s:[0,8,0,0,0,0,0]}]}
-  },
-  ropy:{},
-  sklad:{
-    "Декабрь 2025":{month:[0,207,63,28,6],weeks:[0,{w:"01.12–05.12",s:[0,40,10,7,0]},{w:"08.12–12.12",s:[0,45,14,6,2]},{w:"15.12–19.12",s:[0,71,24,12,2]},{w:"22.12–25.12",s:[0,51,15,3,2]}],days:[0,{d:"01.12",s:[0,8,3,2,0]},{d:"02.12",s:[0,18,4,2,0]},{d:"03.12",s:[0,5,0,0,0]},{d:"04.12",s:[0,6,2,2,0]},{d:"05.12",s:[0,3,1,1,0]},{d:"08.12",s:[0,8,1,0,1]},{d:"09.12",s:[0,1,1,0,1]},{d:"10.12",s:[0,12,3,3,0]},{d:"11.12",s:[0,9,3,0,0]},{d:"12.12",s:[0,15,6,3,0]},{d:"15.12",s:[0,8,3,2,0]},{d:"16.12",s:[0,4,1,1,0]},{d:"17.12",s:[0,20,4,0,0]},{d:"18.12",s:[0,18,7,1,0]},{d:"19.12",s:[0,21,9,8,2]},{d:"22.12",s:[0,10,0,0,1]},{d:"23.12",s:[0,16,9,2,0]},{d:"24.12",s:[0,15,3,0,1]},{d:"25.12",s:[0,10,3,1,0]}]},
-    "Январь 2026":{month:[0,12,2,1,0],weeks:[0,{w:"29.01–30.01",s:[0,12,2,1,0]}],days:[0,{d:"29.01",s:[0,3,0,0,0]},{d:"30.01",s:[0,9,2,1,0]}]},
-    "Февраль 2026":{month:[0,155,44,5,1],weeks:[0,{w:"02.02–06.02",s:[0,51,13,0,0]},{w:"09.02–13.02",s:[0,27,3,0,1]},{w:"16.02–20.02",s:[0,54,21,3,0]},{w:"24.02–27.02",s:[0,23,7,2,0]}],days:[0,{d:"02.02",s:[0,12,3,0,0]},{d:"03.02",s:[0,5,2,0,0]},{d:"04.02",s:[0,12,4,0,0]},{d:"05.02",s:[0,10,1,0,0]},{d:"06.02",s:[0,12,3,0,0]},{d:"09.02",s:[0,10,2,0,0]},{d:"12.02",s:[0,8,1,0,0]},{d:"13.02",s:[0,9,0,0,1]},{d:"16.02",s:[0,11,3,0,0]},{d:"17.02",s:[0,10,3,0,0]},{d:"18.02",s:[0,10,5,0,0]},{d:"19.02",s:[0,12,5,2,0]},{d:"20.02",s:[0,11,5,1,0]},{d:"24.02",s:[0,11,2,0,0]},{d:"25.02",s:[0,5,1,0,0]},{d:"26.02",s:[0,3,1,0,0]},{d:"27.02",s:[0,4,3,2,0]}]},
-    "Март 2026":{month:[0,83,22,10,2],weeks:[0,{w:"02.03–06.03",s:[0,49,5,0,0]},{w:"09.03–11.03",s:[0,34,17,1,0]}],days:[0,{d:"02.03",s:[0,2,0,0,0]},{d:"03.03",s:[0,10,5,0,0]},{d:"04.03",s:[0,4,0,0,0]},{d:"06.03",s:[0,33,0,0,0]},{d:"09.03",s:[0,15,7,1,0]},{d:"10.03",s:[0,4,3,0,0]},{d:"11.03",s:[0,15,7,0,0]}]},
-    "Июнь 2026":{month:[0,60,23,5,1],weeks:[0,{w:"01.06–05.06",s:[0,35,14,2,1]},{w:"08.06–12.06",s:[0,24,9,3,0]},{w:"15.06–15.06",s:[0,1,0,0,0]}],days:[0,{d:"01.06",s:[0,4,1,0,0]},{d:"02.06",s:[0,10,4,2,1]},{d:"03.06",s:[0,10,6,0,0]},{d:"04.06",s:[0,6,1,0,0]},{d:"05.06",s:[0,5,2,0,0]},{d:"08.06",s:[0,6,1,1,0]},{d:"09.06",s:[0,6,1,1,0]},{d:"10.06",s:[0,3,2,0,0]},{d:"11.06",s:[0,4,3,1,0]},{d:"12.06",s:[0,5,2,0,0]},{d:"15.06",s:[0,1,0,0,0]}]}
-  },
-  akkaunt:{
-    "Февраль 2026":{month:[69,14,5,4,2],weeks:[{w:"10.02–13.02",s:[64,8,3,3,0]},{w:"16.02–19.02",s:[5,6,2,1,2]}],days:[{d:"10.02",s:[10,0,0,0,0]},{d:"11.02",s:[24,1,0,0,0]},{d:"12.02",s:[20,3,1,1,0]},{d:"13.02",s:[10,4,2,2,0]},{d:"16.02",s:[5,4,0,0,1]},{d:"17.02",s:[0,2,2,1,0]},{d:"19.02",s:[0,0,0,0,1]}]}
-  },
-};
+const VAC_DATA = { mopy:{}, ropy:{}, sklad:{}, akkaunt:{} };
 
 // Названия этапов воронки по вакансиям (из шапки листа «КОпы»)
 const VAC_META = {
@@ -2041,60 +2033,7 @@ function _salesBlockMgr(c0,c1){
 }
 
 // Данные: manager → «Месяц Год» → { month:[7], plan:[7|null], money:{oplaty,pribyl,premiya,oplatyP,pribylP,premiyaP}, days:[{d,s:[7]}] }
-const SALES_DATA = {
-  sizova:{
-    'Июль 2026':{
-      month:[183,15,9,1,1,1,0],
-      plan:[850,55,null,null,22,11,null],
-      money:{oplaty:372932,oplatyP:6000000,pribyl:149173,pribylP:2400000,premiya:29835,premiyaP:480000},
-      days:[
-        {d:'01.07',s:[66,5,4,1,0,0,0]},
-        {d:'02.07',s:[61,5,3,0,1,1,0]},
-        {d:'03.07',s:[56,5,2,0,0,0,0]},
-      ]
-    }
-  },
-  kolosova:{
-    'Июль 2026':{
-      month:[211,6,2,0,0,0,0],
-      plan:[1610,99,null,null,null,null,null],
-      money:{oplaty:0,oplatyP:6000000,pribyl:0,pribylP:2400000,premiya:0,premiyaP:480000},
-      days:[
-        {d:'01.07',s:[66,0,0,0,0,0,0]},
-        {d:'02.07',s:[75,4,2,0,0,0,0]},
-        {d:'03.07',s:[70,2,0,0,0,0,0]},
-      ]
-    }
-  },
-  all:{
-    'Июль 2026':{
-      month:[394,21,11,1,1,1,0],
-      plan:[3500,217,null,30,20,5,5],
-      money:{oplaty:372932,oplatyP:6000000,pribyl:130526,pribylP:2400000,premiya:26105,premiyaP:480000},
-      days:[
-        {d:'01.07',s:[132,5,4,1,0,0,0]},
-        {d:'02.07',s:[136,9,5,0,1,1,0]},
-        {d:'03.07',s:[126,7,2,0,0,0,0]},
-      ]
-    },
-    'Июнь 2026':{
-      month:[955,72,41,4,4,3,1],
-      plan:[3000,170,null,34,23,11,5],
-      money:{oplaty:354217,oplatyP:6000000,pribyl:123976,pribylP:2400000,premiya:24795,premiyaP:480000},
-      days:[
-        {d:'09.06',s:[36,2,5,0,0,0,0]},
-        {d:'10.06',s:[36,3,4,1,1,0,0]},
-        {d:'16.06',s:[137,10,4,1,1,1,0]},
-        {d:'17.06',s:[127,9,9,0,0,0,0]},
-        {d:'18.06',s:[178,11,2,1,1,1,1]},
-        {d:'19.06',s:[146,8,0,0,0,0,0]},
-        {d:'22.06',s:[66,4,0,1,1,0,0]},
-        {d:'25.06',s:[108,11,9,0,0,0,0]},
-        {d:'26.06',s:[121,14,8,0,0,1,0]},
-      ]
-    }
-  },
-};
+const SALES_DATA = {};
 
 // Список месяцев для переключателя (как в найме)
 const salesMonthsList = [
@@ -2530,111 +2469,225 @@ function renderSalesTable(d, nn, cv){
 
 function setSalesDayStage(i){ slDayStage=i; renderSalesDayChart(); }
 
-// ===== ТЕХНИЧЕСКАЯ ТАБЛИЦА ДЛЯ ДАШБОРДОВ (Клиенты, Банк, Планы, _dashboard_store) =====
-const TECH_PUB = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQI9A527PexwXZ3yVrnd3IRBT-8s3L8Kd7E5QPBYMmgaUu0nnug13oMjYIbZWSrBPZfLTRwHSFltLOS/pub';
-const TECH_SHEET_ID = '1vs0LSIZ0SsE-NN6XV6Rxqui42aXFUBU1ERCgMdcNs5A';
+// ===== ЗАКРЫТЫЕ GOOGLE-ТАБЛИЦЫ И ЕДИНЫЙ GOOGLE OAUTH =====
+const TECH_SHEET_ID  = '1vs0LSIZ0SsE-NN6XV6Rxqui42aXFUBU1ERCgMdcNs5A'; // Клиенты, Банк, Планы, _dashboard_store
+const HR_SHEET_ID    = '1buTm7lo_7mMoCDBZSK3KJ6hu9f-XEyLDOT8zcKnONz8'; // Таблица найма (лист «КОПы»)
+const SALES_SHEET_ID = '1PWyPCzuz95FwjkFzc2KpdIXgy9CPjo_QpDI8UAh2THY'; // КОПы отдел продаж (месячные листы)
+const FIN_SHEET_ID   = '17AaS1Tdlr_hpk7cjUDGpnvMswdxOt4R14-MKCVoY6zI'; // Главные цифры (если SHOW_GLAVNYE=true)
 const GOOGLE_OAUTH_CLIENT_ID = '408789418990-d26vjr81umsbbhhid8lpo1132ji1op3v.apps.googleusercontent.com';
 const GOOGLE_SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
-const CLIENTS_GID=474173991, BANK_GID=1638135928, STORE_GID=1872828703;
 
-// ===== ВЫРУЧКА КЛИЕНТОВ (оплаты из Точка Банка через закрытые листы «Банк»/«Клиенты» + Google OAuth) =====
+// ===== ВЫРУЧКА КЛИЕНТОВ И СОСТОЯНИЕ АВТОРИЗАЦИИ =====
 let BANK_LIVE=null; // {payments:[{y,m,amt,inn,name}], mgrByInn, mgrRawByInn, nameByInn, exclInn}
-const BANK_AUTH={ token:null, expiresAt:0, state:'signed_out', error:'' };
-let _bankTokenClient=null;
+let BANK_FORBIDDEN=false;
+const GOOGLE_AUTH={ token:null, expiresAt:0, state:'signed_out', error:'' };
+let _googleTokenClient=null;
+let _appInitialized=false;
+const _sheetTitlesCache={};
 
-(function restoreBankAuth(){
+(function restoreGoogleAuth(){
   try{
-    const raw=sessionStorage.getItem('_bankAuth');
+    const raw=sessionStorage.getItem('_dashGoogleAuth') || sessionStorage.getItem('_bankAuth');
+    sessionStorage.removeItem('_bankAuth');
     if(!raw) return;
     const saved=JSON.parse(raw);
     if(saved && saved.token && saved.expiresAt > Date.now()+60000){
-      BANK_AUTH.token=saved.token;
-      BANK_AUTH.expiresAt=saved.expiresAt;
-      BANK_AUTH.state='loading';
+      GOOGLE_AUTH.token=saved.token;
+      GOOGLE_AUTH.expiresAt=saved.expiresAt;
+      GOOGLE_AUTH.state='loading';
     } else {
-      sessionStorage.removeItem('_bankAuth');
+      sessionStorage.removeItem('_dashGoogleAuth');
     }
   }catch(e){}
 })();
 
-function _saveBankAuth(){
+function _saveGoogleAuth(){
   try{
-    if(BANK_AUTH.token && BANK_AUTH.expiresAt>Date.now()){
-      sessionStorage.setItem('_bankAuth', JSON.stringify({token:BANK_AUTH.token, expiresAt:BANK_AUTH.expiresAt}));
+    if(GOOGLE_AUTH.token && GOOGLE_AUTH.expiresAt>Date.now()){
+      sessionStorage.setItem('_dashGoogleAuth', JSON.stringify({token:GOOGLE_AUTH.token, expiresAt:GOOGLE_AUTH.expiresAt}));
     } else {
-      sessionStorage.removeItem('_bankAuth');
+      sessionStorage.removeItem('_dashGoogleAuth');
     }
   }catch(e){}
 }
 
-function _clearBankToken(nextState, errMsg){
-  BANK_AUTH.token=null;
-  BANK_AUTH.expiresAt=0;
-  BANK_AUTH.state=nextState||'signed_out';
-  BANK_AUTH.error=errMsg||'';
+function _resetAllDashboardData(){
   BANK_LIVE=null;
-  _saveBankAuth();
+  BANK_FORBIDDEN=false;
+  HR_PLANS={};
+  _store=null;
+  months=[];
+  allWeeks=[];
+  Object.keys(VAC_DATA).forEach(k=>{ VAC_DATA[k]={}; });
+  Object.keys(SALES_DATA).forEach(k=>{ delete SALES_DATA[k]; });
+  Object.keys(_sheetTitlesCache).forEach(k=>{ delete _sheetTitlesCache[k]; });
 }
 
-function bankSignIn(promptMode){
-  if(!window.google || !google.accounts || !google.accounts.oauth2){
-    BANK_AUTH.state='error';
-    BANK_AUTH.error='Библиотека входа Google ещё не загрузилась. Обновите страницу или отключите блокировщик для accounts.google.com.';
-    renderClientRevenue();
+function updateAuthGateUI(){
+  const btn=document.getElementById('authGateBtn');
+  const desc=document.getElementById('authGateDesc');
+  const errEl=document.getElementById('authGateErr');
+  if(!btn || !desc || !errEl) return;
+  const busy=(GOOGLE_AUTH.state==='signing_in' || GOOGLE_AUTH.state==='loading');
+  btn.disabled=busy;
+  if(GOOGLE_AUTH.state==='loading'){
+    btn.textContent='Загрузка данных…';
+    desc.textContent='Подключаемся к Google Таблицам и загружаем актуальные данные…';
+  } else if(GOOGLE_AUTH.state==='signing_in'){
+    btn.textContent='Ожидание входа…';
+    desc.textContent='Выберите Google-аккаунт в открывшемся окне.';
+  } else if(GOOGLE_AUTH.state==='expired'){
+    btn.textContent='Войти снова';
+    desc.textContent='Сессия Google истекла. Войдите снова, чтобы продолжить работу с дашбордом.';
+  } else if(GOOGLE_AUTH.state==='forbidden'){
+    btn.textContent='Выбрать другой аккаунт';
+    desc.textContent='У выбранного Google-аккаунта нет доступа к таблицам дашборда. Запросите права «Читатель» на таблицы и добавление почты в список доступа.';
+  } else {
+    btn.textContent='Войти через Google';
+    desc.textContent='Войдите через Google-аккаунт, которому выдан доступ к таблицам дашборда. Без входа данные не загружаются.';
+  }
+  if(GOOGLE_AUTH.error){
+    errEl.textContent=GOOGLE_AUTH.error;
+    errEl.classList.add('show');
+  } else {
+    errEl.textContent='';
+    errEl.classList.remove('show');
+  }
+}
+
+function lockDashboard(nextState, errMsg){
+  GOOGLE_AUTH.token=null;
+  GOOGLE_AUTH.expiresAt=0;
+  GOOGLE_AUTH.state=nextState||'signed_out';
+  GOOGLE_AUTH.error=errMsg||'';
+  _saveGoogleAuth();
+  _resetAllDashboardData();
+  document.body.classList.add('auth-locked');
+  updateAuthGateUI();
+}
+
+async function unlockDashboard(){
+  GOOGLE_AUTH.state='loading';
+  GOOGLE_AUTH.error='';
+  updateAuthGateUI();
+  const res=await loadLive(false);
+  if(res==='expired'){
+    lockDashboard('expired', 'Сессия входа Google истекла — войдите снова.');
     return;
   }
-  if(!_bankTokenClient){
-    _bankTokenClient=google.accounts.oauth2.initTokenClient({
+  if(!res){
+    lockDashboard('forbidden', 'У выбранного Google-аккаунта нет доступа к таблицам дашборда (или не удалось загрузить данные).');
+    return;
+  }
+  GOOGLE_AUTH.state='ready';
+  GOOGLE_AUTH.error='';
+  document.body.classList.remove('auth-locked');
+  if(!_appInitialized){
+    _appInitialized=true;
+    initSortable();
+    applyDefaultNav();
+  } else {
+    if(document.getElementById('slMgrTabs')) buildSalesMgrTabs();
+    renderCurrentView();
+  }
+  updateActualLabel();
+}
+
+function googleSignIn(promptMode){
+  if(!window.google || !google.accounts || !google.accounts.oauth2){
+    GOOGLE_AUTH.state='error';
+    GOOGLE_AUTH.error='Библиотека входа Google ещё не загрузилась. Обновите страницу или отключите блокировщик для accounts.google.com.';
+    updateAuthGateUI();
+    return;
+  }
+  if(!_googleTokenClient){
+    _googleTokenClient=google.accounts.oauth2.initTokenClient({
       client_id: GOOGLE_OAUTH_CLIENT_ID,
       scope: GOOGLE_SHEETS_SCOPE,
       callback: async (resp)=>{
         if(!resp || resp.error || !resp.access_token){
           const code=resp&&resp.error?resp.error:'cancelled';
           if(code==='access_denied' || code==='popup_closed_by_user' || code==='cancelled'){
-            _clearBankToken('signed_out', '');
+            lockDashboard('signed_out', '');
           } else {
-            _clearBankToken('error', 'Не удалось выполнить вход Google ('+code+').');
+            lockDashboard('error', 'Не удалось выполнить вход Google ('+code+').');
           }
-          renderClientRevenue();
           return;
         }
-        BANK_AUTH.token=resp.access_token;
-        BANK_AUTH.expiresAt=Date.now()+(Number(resp.expires_in)||3600)*1000;
-        BANK_AUTH.state='loading';
-        BANK_AUTH.error='';
-        _saveBankAuth();
-        renderClientRevenue();
-        try{ await fetchBankLive(); }catch(e){}
-        renderClientRevenue();
+        GOOGLE_AUTH.token=resp.access_token;
+        GOOGLE_AUTH.expiresAt=Date.now()+(Number(resp.expires_in)||3600)*1000;
+        GOOGLE_AUTH.state='loading';
+        GOOGLE_AUTH.error='';
+        _saveGoogleAuth();
+        await unlockDashboard();
       },
       error_callback: (err)=>{
         const t=err&&err.type?err.type:'';
-        if(t==='popup_closed' || t==='popup_failed_to_open'){
-          BANK_AUTH.state=BANK_AUTH.token?'ready':'signed_out';
-          BANK_AUTH.error=t==='popup_failed_to_open'?'Браузер заблокировал всплывающее окно входа Google. Разрешите всплывающие окна для сайта и попробуйте снова.':'';
+        if(t==='popup_closed'){
+          GOOGLE_AUTH.state='signed_out';
+          GOOGLE_AUTH.error='';
+        } else if(t==='popup_failed_to_open'){
+          GOOGLE_AUTH.state='error';
+          GOOGLE_AUTH.error='Браузер заблокировал всплывающее окно входа Google. Разрешите всплывающие окна для сайта и попробуйте снова.';
         } else {
-          BANK_AUTH.state='error';
-          BANK_AUTH.error='Ошибка окна входа Google'+(t?' ('+t+')':'')+'.';
+          GOOGLE_AUTH.state='error';
+          GOOGLE_AUTH.error='Ошибка окна входа Google'+(t?' ('+t+')':'')+'.';
         }
-        renderClientRevenue();
+        updateAuthGateUI();
       }
     });
   }
-  BANK_AUTH.state='signing_in';
-  BANK_AUTH.error='';
-  renderClientRevenue();
-  _bankTokenClient.requestAccessToken({ prompt: promptMode || 'select_account' });
+  GOOGLE_AUTH.state='signing_in';
+  GOOGLE_AUTH.error='';
+  updateAuthGateUI();
+  _googleTokenClient.requestAccessToken({ prompt: promptMode || 'select_account' });
 }
 
-function bankSignOut(){
-  const tok=BANK_AUTH.token;
-  _clearBankToken('signed_out', '');
-  renderClientRevenue();
+function googleSignOut(){
+  const tok=GOOGLE_AUTH.token;
+  lockDashboard('signed_out', '');
   try{
     if(tok && window.google && google.accounts && google.accounts.oauth2 && google.accounts.oauth2.revoke){
       google.accounts.oauth2.revoke(tok, ()=>{});
     }
   }catch(e){}
+}
+
+function _sheetsErr(status, msg){
+  const e=new Error(msg||('Sheets API HTTP '+status));
+  e.status=status;
+  return e;
+}
+
+function _requireGoogleToken(){
+  if(!GOOGLE_AUTH.token) throw _sheetsErr(401, 'Not signed in');
+  if(GOOGLE_AUTH.expiresAt && GOOGLE_AUTH.expiresAt<=Date.now()+15000) throw _sheetsErr(401, 'Token expired');
+  return GOOGLE_AUTH.token;
+}
+
+async function sheetsBatchGet(spreadsheetId, ranges){
+  const tok=_requireGoogleToken();
+  const qs=ranges.map(r=>'ranges='+encodeURIComponent(r)).join('&')+'&valueRenderOption=FORMATTED_VALUE';
+  const url='https://sheets.googleapis.com/v4/spreadsheets/'+spreadsheetId+'/values:batchGet?'+qs;
+  const resp=await fetch(url, { headers:{ 'Authorization':'Bearer '+tok } });
+  if(!resp.ok) throw _sheetsErr(resp.status, 'Sheets API HTTP '+resp.status);
+  const data=await resp.json();
+  return (data&&data.valueRanges?data.valueRanges:[]).map(vr=>(vr&&vr.values)||[]);
+}
+
+async function sheetsGetTitlesByGid(spreadsheetId){
+  if(_sheetTitlesCache[spreadsheetId]) return _sheetTitlesCache[spreadsheetId];
+  const tok=_requireGoogleToken();
+  const url='https://sheets.googleapis.com/v4/spreadsheets/'+spreadsheetId+'?fields=sheets.properties(sheetId,title)';
+  const resp=await fetch(url, { headers:{ 'Authorization':'Bearer '+tok } });
+  if(!resp.ok) throw _sheetsErr(resp.status, 'Sheets meta HTTP '+resp.status);
+  const data=await resp.json();
+  const map={};
+  (data&&data.sheets||[]).forEach(s=>{
+    if(s&&s.properties&&s.properties.sheetId!=null) map[String(s.properties.sheetId)]=s.properties.title;
+  });
+  _sheetTitlesCache[spreadsheetId]=map;
+  return map;
 }
 
 function _parseBankRows(brows, crows){
@@ -2664,41 +2717,44 @@ function _parseBankRows(brows, crows){
   return {payments, mgrByInn, mgrRawByInn, nameByInn, exclInn};
 }
 
-async function fetchBankLive(){
-  if(!BANK_AUTH.token){
-    if(BANK_AUTH.state==='loading') BANK_AUTH.state='signed_out';
-    return null;
+function _applyHRPlansRows(rows){
+  if(!rows||rows.length<2) return;
+  const months=[]; // [колонка, 'Июль 2026']
+  (rows[0]||[]).forEach((c,i)=>{ const s=String(c||'').trim(); if(i>=2 && s) months.push([i, s]); });
+  const vacOf=s=>{ s=_normTxt(s); if(s.indexOf('моп')===0)return 'mopy'; if(s.indexOf('склад')===0)return 'sklad'; if(s.indexOf('роп')===0)return 'ropy'; if(s.indexOf('аккаунт')===0)return 'akkaunt'; return null; };
+  const out={};
+  for(let r=1;r<rows.length;r++){
+    const vac=vacOf(rows[r][0]); if(!vac) continue;
+    const stage=_normTxt(rows[r][1]); if(!stage) continue;
+    const idx=VAC_META[vac].stages.findIndex(s=>_normTxt(s)===stage);
+    if(idx<0) continue;
+    months.forEach(([ci,mn])=>{
+      const v=parseFloat(String(rows[r][ci]||'').replace(/[\s\u00a0]/g,'').replace(',','.'));
+      if(!isNaN(v)&&v>0){ ((out[vac]=out[vac]||{})[mn]=out[vac][mn]||{})[idx]=v; }
+    });
   }
-  if(BANK_AUTH.expiresAt && BANK_AUTH.expiresAt<=Date.now()+15000){
-    _clearBankToken('expired', 'Сессия входа Google истекла — войдите снова, чтобы обновить оплаты.');
-    return null;
+  HR_PLANS=out;
+}
+
+async function fetchTechBundle(){
+  try{
+    const [brows, crows, prows, srows]=await sheetsBatchGet(TECH_SHEET_ID, [
+      "'Банк'!A:F",
+      "'Клиенты'!A:C",
+      "'Планы'!A:Z",
+      "'_dashboard_store'!A:B"
+    ]);
+    BANK_LIVE=_parseBankRows(brows, crows);
+    BANK_FORBIDDEN=false;
+    _applyHRPlansRows(prows);
+    const base={};
+    srows.forEach(r=>{ const k=String(r[0]||'').trim(); if(k) base[k]=r[1]!=null?String(r[1]):''; });
+    _store=base;
+    return true;
+  }catch(e){
+    if(e&&e.status===403){ BANK_LIVE=null; BANK_FORBIDDEN=true; }
+    throw e;
   }
-  const url='https://sheets.googleapis.com/v4/spreadsheets/'+TECH_SHEET_ID
-    +'/values:batchGet?ranges='+encodeURIComponent("'Банк'!A:F")
-    +'&ranges='+encodeURIComponent("'Клиенты'!A:C")
-    +'&valueRenderOption=FORMATTED_VALUE';
-  const resp=await fetch(url, { headers:{ 'Authorization':'Bearer '+BANK_AUTH.token } });
-  if(resp.status===401){
-    _clearBankToken('expired', 'Сессия входа Google истекла — войдите снова.');
-    return null;
-  }
-  if(resp.status===403){
-    _clearBankToken('forbidden', 'У выбранного Google-аккаунта нет доступа к таблице с банковскими данными.');
-    return null;
-  }
-  if(!resp.ok){
-    BANK_AUTH.state='error';
-    BANK_AUTH.error='Не удалось загрузить данные банка (HTTP '+resp.status+').';
-    throw new Error('Sheets API HTTP '+resp.status);
-  }
-  const data=await resp.json();
-  const ranges=data&&data.valueRanges?data.valueRanges:[];
-  const brows=(ranges[0]&&ranges[0].values)||[];
-  const crows=(ranges[1]&&ranges[1].values)||[];
-  BANK_LIVE=_parseBankRows(brows, crows);
-  BANK_AUTH.state='ready';
-  BANK_AUTH.error='';
-  return BANK_LIVE;
 }
 function _clientShort(s){
   s=String(s||'').replace(/индивидуальный предприниматель/gi,'ИП').replace(/\s+/g,' ').trim();
@@ -2719,36 +2775,13 @@ function renderClientRevenue(){
   const sub=document.getElementById('slClientsSub');
   const authEl=document.getElementById('slClientsAuth');
   const txt=isDark?'#8b949e':'#57606a';
-  if(authEl){
-    authEl.innerHTML=BANK_AUTH.token
-      ? `<button class="bank-auth-btn secondary" onclick="bankSignOut()" title="Скрыть банковские данные и сбросить сессию">Выйти</button>`
-      : '';
-  }
+  if(authEl) authEl.innerHTML='';
   if(!BANK_LIVE){
-    if(sub) sub.textContent='оплаты по банку · закрытый доступ';
-    if(BANK_AUTH.state==='signing_in' || BANK_AUTH.state==='loading'){
-      wrap.innerHTML=`<div class="bank-auth-box"><div class="bank-auth-msg">Загрузка банковских данных…</div></div>`;
-      return;
-    }
-    let msg='Банковские оплаты закрыты от публичного доступа. Войдите через Google-аккаунт с правами на техническую таблицу.';
-    let btnLabel='Войти через Google';
-    let promptMode='select_account';
-    if(BANK_AUTH.state==='expired'){
-      msg=BANK_AUTH.error||'Сессия входа Google истекла — войдите снова, чтобы обновить оплаты.';
-      btnLabel='Войти снова';
-    } else if(BANK_AUTH.state==='forbidden'){
-      msg=BANK_AUTH.error||'У выбранного Google-аккаунта нет доступа к таблице с банковскими данными.';
-      btnLabel='Выбрать другой аккаунт';
-    } else if(BANK_AUTH.state==='error'){
-      msg=BANK_AUTH.error||'Не удалось загрузить данные банка.';
-      btnLabel='Повторить вход';
-    } else if(BANK_AUTH.error){
-      msg=BANK_AUTH.error;
-    }
-    wrap.innerHTML=`<div class="bank-auth-box">
-      <div class="bank-auth-msg">${_esc(msg)}</div>
-      <button class="bank-auth-btn" onclick="bankSignIn('${promptMode}')">${_esc(btnLabel)}</button>
-    </div>`;
+    if(sub) sub.textContent=BANK_FORBIDDEN?'оплаты по банку · нет доступа':'оплаты по банку · загрузка';
+    const msg=BANK_FORBIDDEN
+      ? 'У этого Google-аккаунта нет доступа к таблице с банковскими данными.'
+      : 'Данные банка ещё не загрузились…';
+    wrap.innerHTML=`<div style="font-size:12px;color:${txt};padding:8px 0">${msg}</div>`;
     return;
   }
   const [mName,yStr]=slSelMonth.split(' '); const year=+yStr, mm=_MNUM[mName]||1;
@@ -2993,8 +3026,7 @@ function toggleTheme(){
   applyTheme(!isDark);
 }
 
-// ===== LIVE DATA (Google Sheets) =====
-const SHEET_CSV = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQkhk_qMauh_cqJNCWEvjMFikvWXs0TQL_05qOovBUBYGykd20j8jyzH9pwIXVttuTEwDVkWn-eDcdO/pub?gid=881121812&single=true&output=csv';
+// ===== LIVE DATA (Google Sheets API) =====
 
 function _csv(text) {
   // Полноценный CSV: кавычки, экранированные кавычки, переводы строк внутри ячеек
@@ -3066,9 +3098,7 @@ function _fmtDate(s) {
 }
 
 async function fetchLiveData() {
-  const resp = await fetch(SHEET_CSV);
-  if (!resp.ok) throw new Error('HTTP '+resp.status);
-  const rows = _csv(await resp.text());
+  const [rows] = await sheetsBatchGet(FIN_SHEET_ID, ["'Главные цифры'!A:P"]);
   const live = []; const seen = new Set(); let cur = null, mi = -1;
   for (const r of rows) {
     const c0=(r[0]||'').trim(), c1=(r[1]||'').trim();
@@ -3095,37 +3125,10 @@ async function fetchLiveData() {
   return live;
 }
 
-// ===== LIVE: КОПы найма и отдела продаж из опубликованных Google-таблиц =====
-const HR_PUB   = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRpRaqowaxkdeK1EsVEjQxzbkcvvAJNg09lOLtUIGW-0To7m52q39vobnSBOeZYhsyIM_MldcNe7Oie/pub';
-const HR_GID   = 584545826; // лист «КОПы» в «Таблице найма» (все вакансии колонками)
-const HR_PLANS_GID = 2112379813; // лист «Планы» в «Технической таблице для дашбордов»
+// ===== LIVE: КОПы найма и отдела продаж (Google Sheets API) =====
 let HR_PLANS = {}; // {vac:{'Июль 2026':{stageIdx:число}}}
-
-// Планы найма из листа «Планы» технической таблицы
 function _normTxt(s){ return String(s||'').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim(); }
-async function fetchHRPlans(){
-  const resp=await fetch(TECH_PUB+'?gid='+HR_PLANS_GID+'&single=true&output=csv');
-  if(!resp.ok) throw new Error('Планы HTTP '+resp.status);
-  const rows=_csv(await resp.text());
-  if(rows.length<2) return;
-  const months=[]; // [колонка, 'Июль 2026']
-  rows[0].forEach((c,i)=>{ if(i>=2 && c.trim()) months.push([i, c.trim()]); });
-  const vacOf=s=>{ s=_normTxt(s); if(s.indexOf('моп')===0)return 'mopy'; if(s.indexOf('склад')===0)return 'sklad'; if(s.indexOf('роп')===0)return 'ropy'; if(s.indexOf('аккаунт')===0)return 'akkaunt'; return null; };
-  const out={};
-  for(let r=1;r<rows.length;r++){
-    const vac=vacOf(rows[r][0]); if(!vac) continue;
-    const stage=_normTxt(rows[r][1]); if(!stage) continue;
-    const idx=VAC_META[vac].stages.findIndex(s=>_normTxt(s)===stage);
-    if(idx<0) continue;
-    months.forEach(([ci,mn])=>{
-      const v=parseFloat(String(rows[r][ci]||'').replace(/\s/g,''));
-      if(!isNaN(v)&&v>0){ ((out[vac]=out[vac]||{})[mn]=out[vac][mn]||{})[idx]=v; }
-    });
-  }
-  HR_PLANS=out;
-}
-const SALES_PUB = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSlMBb7dpLR0GM7jy0JwjA63qGnCcYCmTCxyYKYKPVki1mViadV3v4DR5gGnhQxjBRPzvFP8SImAW_t/pub';
-const SALES_SHEETS = { // месячные листы КОПов продаж → gid
+const SALES_SHEETS = { // месячные листы КОПов продаж → gid (sheetId)
   'Январь 2026':435720990,'Февраль 2026':980561998,'Март 2026':759152786,
   'Апрель 2026':33124323,'Июнь 2026':2133597092,'Июль 2026':154591457,'Август 2026':1471126878,
   'Сентябрь 2026':1816038441,'Октябрь 2026':1923326323,'Ноябрь 2026':1700050084,'Декабрь 2026':984661142
@@ -3135,9 +3138,7 @@ const _MN_FULL=['','Январь','Февраль','Март','Апрель','М
 
 // --- Найм: дни по вакансиям (колоночные группы МОПы/РОПы/Склад/Аккаунт) ---
 async function fetchHRLive(){
-  const resp=await fetch(HR_PUB+'?gid='+HR_GID+'&single=true&output=csv');
-  if(!resp.ok) throw new Error('HR HTTP '+resp.status);
-  const rows=_csv(await resp.text());
+  const [rows]=await sheetsBatchGet(HR_SHEET_ID, ["'КОПы'!A:AZ"]);
   const groups=[['mopy','МОП'],['ropy','РОП'],['sklad','Склад'],['akkaunt','Аккаунт']];
   const colOf={};
   for(const [key,label] of groups){
@@ -3249,12 +3250,17 @@ function _parseSalesSheet(rows, monthName, out){
   }
 }
 async function fetchSalesLive(){
-  const entries=Object.entries(SALES_SHEETS);
-  const res=await Promise.allSettled(entries.map(([mn,gid])=>
-    fetch(SALES_PUB+'?gid='+gid+'&single=true&output=csv').then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); })
-  ));
+  const titlesByGid=await sheetsGetTitlesByGid(SALES_SHEET_ID);
+  const matched=[];
+  Object.entries(SALES_SHEETS).forEach(([mn,gid])=>{
+    const title=titlesByGid[String(gid)];
+    if(title) matched.push([mn, title]);
+  });
+  if(!matched.length) return {};
+  const ranges=matched.map(([,title])=>"'"+String(title).replace(/'/g,"''")+"'!A:AZ");
+  const sheetsRows=await sheetsBatchGet(SALES_SHEET_ID, ranges);
   const out={};
-  res.forEach((x,i)=>{ if(x.status==='fulfilled') _parseSalesSheet(_csv(x.value), entries[i][0], out); });
+  sheetsRows.forEach((rows,i)=>{ if(rows && rows.length) _parseSalesSheet(rows, matched[i][0], out); });
   // финализация менеджеров: дни map→массив; пустые месяцы выбрасываем
   for(const k in out){ for(const mn in out[k]){
     const d=out[k][mn];
@@ -3336,22 +3342,14 @@ function initSortable(){
 
 // ===== INIT =====
 // ===== ОБЩЕЕ ХРАНИЛИЩЕ РУЧНЫХ ЗНАЧЕНИЙ (лист «_dashboard_store» в «Технической таблице для дашбордов») =====
-// Чтение — напрямую из опубликованного CSV; запись между устройствами — через STORE_URL (Apps Script Web App).
+// Чтение — через Google Sheets API (внутри fetchTechBundle); запись между устройствами — через STORE_URL (Apps Script Web App).
 const STORE_URL='';
 let _store=null;
 async function loadStore(){
-  const base={};
-  try{
-    const rc=await fetch(TECH_PUB+'?gid='+STORE_GID+'&single=true&output=csv');
-    if(rc.ok){
-      _csv(await rc.text()).forEach(r=>{ const k=(r[0]||'').trim(); if(k) base[k]=r[1]!=null?String(r[1]):''; });
-      _store=base;
-    }
-  }catch(e){}
   if(!STORE_URL) return;
   try{
     const r=await fetch(STORE_URL+'?t='+Date.now());
-    if(r.ok) _store=Object.assign(base, await r.json());
+    if(r.ok) _store=Object.assign(_store||{}, await r.json());
   }catch(e){ console.warn('⚠️ Хранилище недоступно:', e.message); }
 }
 function storeGet(k){ return _store&&Object.prototype.hasOwnProperty.call(_store,k)&&_store[k]!==''?String(_store[k]):null; }
@@ -3369,9 +3367,19 @@ function storeSet(k,v){
 // Загрузка живых данных; rerender=true — перерисовать текущий вид после обновления
 let _lastLiveOk = 0;
 async function loadLive(rerender){
-  const [fin, hr, sl, , hp, bk] = await Promise.allSettled([(SHOW_GLAVNYE?fetchLiveData():Promise.resolve([])), fetchHRLive(), fetchSalesLive(), loadStore(), fetchHRPlans(), fetchBankLive()]);
-  if(hp && hp.status==='rejected') console.warn('⚠️ Лист «Планы» не загрузился:', hp.reason&&hp.reason.message);
-  if(bk && bk.status==='rejected') console.warn('⚠️ Данные банка не загрузились:', bk.reason&&bk.reason.message);
+  if(!GOOGLE_AUTH.token) return false;
+  const [fin, hr, sl, tech] = await Promise.allSettled([
+    SHOW_GLAVNYE ? fetchLiveData() : Promise.resolve([]),
+    fetchHRLive(),
+    fetchSalesLive(),
+    fetchTechBundle()
+  ]);
+  await loadStore();
+  const statuses=[fin,hr,sl,tech].map(x=>x&&x.status==='rejected'&&x.reason?x.reason.status:0);
+  if(statuses.includes(401)){
+    if(rerender) lockDashboard('expired', 'Сессия входа Google истекла — войдите снова.');
+    return 'expired';
+  }
   let ok=false;
   if(fin.status==='fulfilled' && fin.value.length>=3){
     months = fin.value;
@@ -3379,22 +3387,27 @@ async function loadLive(rerender){
     ok=true;
   } else if(fin.status==='rejected') console.warn('⚠️ Финансы не загрузились:', fin.reason&&fin.reason.message);
   if(hr.status==='fulfilled'){
+    Object.keys(VAC_DATA).forEach(k=>{ VAC_DATA[k]={}; });
     for(const k in hr.value){ VAC_DATA[k]=VAC_DATA[k]||{}; Object.assign(VAC_DATA[k], hr.value[k]); }
     ok=true;
   } else console.warn('⚠️ КОПы найма не загрузились:', hr.reason&&hr.reason.message);
   if(sl.status==='fulfilled' && Object.keys(sl.value).length){
+    Object.keys(SALES_DATA).forEach(k=>{ delete SALES_DATA[k]; });
     for(const k in sl.value){ SALES_DATA[k]=SALES_DATA[k]||{}; Object.assign(SALES_DATA[k], sl.value[k]); }
     if(document.getElementById('slMgrTabs')) buildSalesMgrTabs(); // вкладки под новых менеджеров
     ok=true;
   } else if(sl.status==='rejected') console.warn('⚠️ КОПы продаж не загрузились:', sl.reason&&sl.reason.message);
+  if(tech.status==='fulfilled'){
+    ok=true;
+  } else if(tech.status==='rejected') console.warn('⚠️ Техническая таблица не загрузилась:', tech.reason&&tech.reason.message);
   const b=document.getElementById('liveBadge');
   if(ok){
     _lastLiveOk = Date.now();
-    if(b){ b.textContent='● Live'; b.title='Данные из Google-таблиц · автообновление каждые 5 минут и при возврате на вкладку'; }
+    if(b){ b.textContent='● Live'; b.title='Данные из закрытых Google-таблиц · автообновление каждые 5 минут и при возврате на вкладку'; }
     if(rerender) renderCurrentView();
     updateActualLabel();
   } else {
-    if(b){ b.textContent='○ Кеш'; b.title='Google-таблицы недоступны — показаны сохранённые данные'; }
+    if(b){ b.textContent='○ Нет доступа'; b.title='Не удалось загрузить закрытые Google-таблицы'; }
   }
   return ok;
 }
@@ -3404,15 +3417,15 @@ window.addEventListener('load', async ()=>{
   if(!SHOW_GLAVNYE){ const _g=document.querySelector('#deptTabs .dept-tab[data-dept="glavnye"]'); if(_g) _g.style.display='none'; }
   // одноразовая очистка ранее сохранённых планов спидометра
   try{ if(!localStorage.getItem('_gplanResetV3')){ Object.keys(localStorage).filter(k=>k.indexOf('gplan_')===0).forEach(k=>localStorage.removeItem(k)); localStorage.setItem('_gplanResetV3','1'); } }catch(e){}
-  await loadLive(false);
-  initSortable();
-  applyDefaultNav();
-  updateActualLabel();
-  setInterval(updateActualLabel, 60000);
-  // автообновление данных: каждые 5 минут + при возврате на вкладку
-  setInterval(()=>loadLive(true), 5*60*1000);
+  updateAuthGateUI();
+  if(GOOGLE_AUTH.token){
+    await unlockDashboard();
+  }
+  setInterval(()=>{ if(!document.body.classList.contains('auth-locked')) updateActualLabel(); }, 60000);
+  // автообновление данных: каждые 5 минут + при возврате на вкладку (только после входа)
+  setInterval(()=>{ if(GOOGLE_AUTH.token && !document.body.classList.contains('auth-locked')) loadLive(true); }, 5*60*1000);
   document.addEventListener('visibilitychange', ()=>{
-    if(!document.hidden && Date.now()-_lastLiveOk>60000) loadLive(true);
+    if(!document.hidden && GOOGLE_AUTH.token && !document.body.classList.contains('auth-locked') && Date.now()-_lastLiveOk>60000) loadLive(true);
   });
 });
 </script>
