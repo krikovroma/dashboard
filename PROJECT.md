@@ -50,7 +50,7 @@ Claude читает файлы напрямую:
 2. Добавить его Google-почту в **Test users** в Google Cloud (`Business Dashboard Sync` → Google Auth Platform → Audience, до 100 человек).
 
 Источники (Spreadsheet ID):
-- **Финансы** (`FIN_SHEET_ID = 17AaS1Tdlr_hpk7cjUDGpnvMswdxOt4R14-MKCVoY6zI`, лист `Главные цифры`, `fetchLiveData`, сейчас `SHOW_GLAVNYE = false`).
+- **Финансы** (`FIN_SHEET_ID = 1PWyPCzuz95FwjkFzc2KpdIXgy9CPjo_QpDI8UAh2THY`, лист `Главные цифры`, `gid=696730941` в таблице «КОПы отдел продаж», `fetchLiveData`, сейчас `SHOW_GLAVNYE = false`).
 - **КОПы найма** (`HR_SHEET_ID = 1buTm7lo_7mMoCDBZSK3KJ6hu9f-XEyLDOT8zcKnONz8`, лист `КОПы`, `fetchHRLive`) —
   один лист, вакансии колонками (МОПы/РОПы/Склад/Аккаунт), дни строками dd.mm.yyyy.
 - **КОПы продаж** (`SALES_SHEET_ID = 1PWyPCzuz95FwjkFzc2KpdIXgy9CPjo_QpDI8UAh2THY`, `fetchSalesLive`): месячные листы в `SALES_SHEETS`
