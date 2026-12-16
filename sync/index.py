@@ -52,6 +52,8 @@ def make_windows(start: date, end: date, max_days: int = MAX_WINDOW_DAYS):
 
 
 def parse_sheet_date(val) -> date | None:
+    if isinstance(val, (int, float)) and 30000 < val < 80000:
+        return date(1899, 12, 30) + timedelta(days=int(val))
     s = str(val or "").strip()
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
     if m:

@@ -1,6 +1,11 @@
 from datetime import date
 import index
 
+# 0. Парсинг дат Google Sheets (строки ISO, DD.MM.YYYY и серийные числа UNFORMATTED_VALUE)
+assert index.parse_sheet_date("2026-08-24") == date(2026, 8, 24)
+assert index.parse_sheet_date("24.08.2026") == date(2026, 8, 24)
+assert index.parse_sheet_date(46258) == date(2026, 8, 24)
+
 # 1. Окна по 30 дней с 24.08.2026 по 16.12.2026
 wins = index.make_windows(date(2026, 8, 24), date(2026, 12, 16), 30)
 assert wins[0] == (date(2026, 8, 24), date(2026, 9, 22)), wins[0]
