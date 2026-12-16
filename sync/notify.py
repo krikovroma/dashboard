@@ -9,12 +9,11 @@
 """
 import json
 import os
+import re
 import urllib.request
 from datetime import date, datetime
 
-CHAT_ID = os.environ.get("TG_CHAT_ID")
-THREAD_ID = int(os.environ.get("TG_THREAD_ID", "0")) or None
-EXCLUDE = "Исключить"
+EXCLUDE_RE = re.compile(r"^исключить", re.IGNORECASE)
 
 
 def load_telegram_token(iam_token=None, secret_id=None, key="token"):
@@ -49,7 +48,34 @@ def _parse_dt(val):
         return datetime(val.year, val.month, val.day), False
     s = str(val).strip()
     has_time = "T" in s or " " in s
-    return datetime.fromisoformat(s), has_time
+    if re.match(r"^\d{2}\.\d{2}\.\d{4}", s):
+        fmt = "%d.%m.%Y %H:%M" if has_time else "%d.%m.%Y"
+        return datetime.strptime(s[:16 if has_time else 10], fmt), has_time
+    return datetime.fromisoformat(s.replace("Z", "+00:00")).replace(tzinfo=None), has_time
+
+
+def _lookup_manager(p, managers):
+    """Ищет менеджера сначала по ИНН (ключ листа «Клиенты»), затем по названию плательщика."""
+    inn = str(p.get("payer_inn") or "").strip()
+    if inn and inn in managers:
+        return managers[inn]
+    payer = str(p.get("payer") or "").strip()
+    if payer and payer in managers:
+        return managers[payer]
+    return ""
+
+
+def is_excluded(p, managers):
+    mgr = _lookup_manager(p, managers)
+    return bool(mgr and EXCLUDE_RE.match(mgr.strip()))
+
+
+def is_internal_transfer(p, own_inns=None):
+    """Проверяет, является ли платёж внутренним переводом (по ИНН плательщика)."""
+    if not own_inns:
+        return False
+    inn = str(p.get("payer_inn") or "").strip()
+    return bool(inn and inn in own_inns)
 
 
 def build_message(p, manager, month_total):
@@ -68,22 +94,17 @@ def build_message(p, manager, month_total):
     return "\n".join(lines)
 
 
-def is_internal_transfer(p, own_inns=None):
-    """Проверяет, является ли платёж внутренним переводом (по ИНН плательщика)."""
-    if not own_inns:
-        return False
-    inn = str(p.get("payer_inn") or "").strip()
-    return bool(inn and inn in own_inns)
-
-
 def calc_month_total(payments, managers, year, month, own_inns=None):
     """Считает выручку за указанный (year, month) без «Исключить» и внутренних переводов."""
     total = 0.0
     for p in payments:
-        dt, _ = _parse_dt(p["date"])
+        try:
+            dt, _ = _parse_dt(p["date"])
+        except Exception:
+            continue
         if dt.year != year or dt.month != month:
             continue
-        if managers.get(p["payer"]) == EXCLUDE:
+        if is_excluded(p, managers):
             continue
         if is_internal_transfer(p, own_inns):
             continue
@@ -95,7 +116,7 @@ def select_new(payments, managers, already_sent, since, own_inns=None):
     """Отбирает новые платежи для уведомления.
 
     payments: dicts {id, date, amount, payer, purpose?, payer_inn?}
-    managers: {payer: manager}
+    managers: {inn_or_payer: manager}
     already_sent: set строковых id
     since: datetime или date, раньше которого уведомления не шлём
     own_inns: set собственных ИНН для фильтрации внутренних переводов
@@ -103,13 +124,13 @@ def select_new(payments, managers, already_sent, since, own_inns=None):
     since_dt, _ = _parse_dt(since)
     out = []
     for p in payments:
-        pid = str(p["id"])
-        if pid in already_sent:
+        pid = str(p["id"]).strip()
+        if not pid or pid in already_sent:
             continue
         dt, _ = _parse_dt(p["date"])
         if dt < since_dt:
             continue
-        if managers.get(p["payer"]) == EXCLUDE:
+        if is_excluded(p, managers):
             continue
         if is_internal_transfer(p, own_inns):
             continue
@@ -118,8 +139,8 @@ def select_new(payments, managers, already_sent, since, own_inns=None):
 
 
 def send(token, text, chat_id=None, thread_id=None):
-    cid = chat_id if chat_id is not None else CHAT_ID
-    tid = thread_id if thread_id is not None else THREAD_ID
+    cid = chat_id if chat_id is not None else os.environ.get("TG_CHAT_ID")
+    tid = thread_id if thread_id is not None else (int(os.environ.get("TG_THREAD_ID", "0")) or None)
     if not cid:
         raise ValueError("Не задан TG_CHAT_ID")
     payload = {"chat_id": cid, "text": text}
@@ -135,16 +156,24 @@ def send(token, text, chat_id=None, thread_id=None):
         return json.load(r)
 
 
-def send_notifications(payments, managers, already_sent, since, month_total,
+def send_notifications(payments, managers, already_sent, since, month_total_fn,
                        token=None, dry_run=True, own_inns=None,
                        chat_id=None, thread_id=None):
-    """Возвращает список строковых id платежей, помеченных как отправленные."""
+    """Отправляет уведомления и возвращает (sent_ids, previews).
+
+    month_total_fn: число ИЛИ функция (year, month) -> float.
+    """
     sent = []
+    previews = []
     for p in select_new(payments, managers, already_sent, since, own_inns=own_inns):
-        text = build_message(p, managers.get(p["payer"]), month_total)
+        dt, _ = _parse_dt(p["date"])
+        mt = month_total_fn(dt.year, dt.month) if callable(month_total_fn) else float(month_total_fn)
+        mgr = _lookup_manager(p, managers)
+        text = build_message(p, mgr, mt)
+        previews.append(text)
         if dry_run:
             print("[DRY RUN]\n" + text + "\n")
         else:
             send(token, text, chat_id=chat_id, thread_id=thread_id)
-        sent.append(str(p["id"]))
-    return sent
+        sent.append(str(p["id"]).strip())
+    return sent, previews
