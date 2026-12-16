@@ -2221,7 +2221,7 @@ function renderSalesSalary(d){
   }
 
   // --- 5% от маржи ---
-  const opl=(d.money&&d.money.oplaty)||0;
+  const opl=_salesOplaty(d, slSelMonth, slMgr).total;
   const margin=Math.round(opl*MARG);
   const bonus=Math.round(margin*PCT);
   const oplProj=pace.elapsed>0?Math.round(opl*pace.mult):opl;
@@ -2315,12 +2315,15 @@ function renderSalesDash(d){
     <div class="kpi-value">${d.prihod||0}</div>
     <div class="kpi-footer"><span class="kpi-plan">&nbsp;</span></div>
   </div>`;
-  // Оплаты (выручка)
-  const oplPct=mo.oplatyP?Math.round((mo.oplaty||0)/mo.oplatyP*100):null;
+  // Оплаты (выручка) — из банковского листа «Банк» (fallback: КОПы, если за месяц нет выписки)
+  const oplInfo=_salesOplaty(d, slSelMonth, slMgr);
+  const oplFact=oplInfo.total;
+  const oplPct=mo.oplatyP?Math.round(oplFact/mo.oplatyP*100):null;
   const oplCls=oplPct==null?'':(oplPct>=70?'exec-good':oplPct>=40?'exec-ok':'exec-bad');
-  kpiHtml+=`<div class="kpi-card green">
+  const oplTip=oplInfo.source==='bank'?'Факт из банковской выписки (лист «Банк» с учётом листа «Клиенты»)':'Факт из таблицы КОПов отдела продаж (за этот месяц нет выписки в листе «Банк»)';
+  kpiHtml+=`<div class="kpi-card green" title="${oplTip}">
     <div class="kpi-label">Оплаты (выручка)</div>
-    <div class="kpi-value" style="font-size:20px">${fmt(mo.oplaty||0)}</div>
+    <div class="kpi-value" style="font-size:20px">${fmt(oplFact)}</div>
     <div class="kpi-footer">${oplPct!=null?`<span class="kpi-exec ${oplCls}">${oplPct}%</span>`:''}<span class="kpi-plan" style="margin-left:auto">план ${fmt(mo.oplatyP||0)}</span></div>
   </div>`;
   // Зарплата менеджера (клик — подробный расчёт)
@@ -2378,7 +2381,7 @@ function renderSalesGaugeGrid(){
   // все этапы (даже без плана — у новых менеджеров планы появляются со временем) + выручка
   const nnAll=d.month.map((v,i)=>v==null?-1:i).filter(i=>i>=0);
   const items=nnAll.map(idx=>({label:SALES_STAGES[idx], fact:d.month[idx]||0, plan:parseFloat(getSalesPlan(idx))||0, money:false}));
-  items.push({label:'Оплаты (выручка)', fact:(d.money&&d.money.oplaty)||0, plan:(d.money&&d.money.oplatyP)||0, money:true});
+  items.push({label:'Оплаты (выручка)', fact:_salesOplaty(d, slSelMonth, slMgr).total, plan:(d.money&&d.money.oplatyP)||0, money:true});
   const f=(it,v)=>it.money?fmt(v):v;
   grid.innerHTML = items.map(it=>{
     const hasPlan=it.plan>0;
@@ -2411,7 +2414,7 @@ function renderSalesGoing(){
   if(sub) sub.textContent=`прогноз на конец месяца · прошло ${elapsed} из ${total} раб. дней · план — пунктир`;
   const nnAll=month.map((v,i)=>v==null?-1:i).filter(i=>i>=0); // все этапы, вкл. звонки/КП/дожимы
   const rows=nnAll.map(i=>({label:stages[i], fact:month[i]||0, plan:parseFloat(getSalesPlan(i))||0, money:false}));
-  rows.push({label:'Оплаты (выручка)', fact:(d.money&&d.money.oplaty)||0, plan:(d.money&&d.money.oplatyP)||0, money:true});
+  rows.push({label:'Оплаты (выручка)', fact:_salesOplaty(d, slSelMonth, slMgr).total, plan:(d.money&&d.money.oplatyP)||0, money:true});
   wrap.innerHTML = rows.map(r=>{
     const fv=v=>r.money?fmt(v):v;
     const proj=elapsed>0?Math.round(r.fact*mult):0;
@@ -2432,8 +2435,11 @@ function renderSalesTable(d, nn, cv){
   const dim=new Date(year,mm,0).getDate();
   const dataMap={}; d.days.forEach(x=>{ dataMap[x.d]=x.s; });
   const dayset=new Set();
+  const oplInfo=_salesOplaty(d, slSelMonth, slMgr);
+  const prD=d.prihodDays||{}, opD=oplInfo.byDay||{};
   for(let dd=1;dd<=dim;dd++){ const dow=new Date(year,mm-1,dd).getDay(); if(dow>=1&&dow<=5) dayset.add(dd); }
   d.days.forEach(x=>dayset.add(parseInt(x.d.split('.')[0],10)));
+  Object.keys(opD).forEach(k=>dayset.add(parseInt(k.split('.')[0],10)));
   const allDays=[...dayset].sort((a,b)=>a-b).map(dd=>{
     const key=String(dd).padStart(2,'0')+'.'+String(mm).padStart(2,'0');
     return { dd, d:key, wd:_WD[new Date(year,mm-1,dd).getDay()], s: dataMap[key] || Array(n).fill(0) };
@@ -2444,7 +2450,6 @@ function renderSalesTable(d, nn, cv){
     if(k!==curKey){ cur={days:[],sum:Array(n).fill(0)}; groups.push(cur); curKey=k; }
     cur.days.push(x); x.s.forEach((v,i)=>cur.sum[i]+=v);
   });
-  const prD=d.prihodDays||{}, opD=d.oplatyDays||{};
   const cvCells=vals=>{ const o=stages.map(()=>''); for(let k=1;k<nn.length;k++){const i=nn[k],j=nn[k-1]; o[i]=(vals[j]?Math.round(vals[i]/vals[j]*100):0)+'%';} return o.map(t=>`<td>${t}</td>`).join('')+'<td></td><td></td>'; };
   const nums=arr=>arr.map(v=>`<td>${v==null?'–':(v===0?'<span class="z">0</span>':v)}</td>`).join('');
   const mcell=v=>`<td>${v>0?fmt(v):'<span class="z">0</span>'}</td>`;
@@ -2460,7 +2465,7 @@ function renderSalesTable(d, nn, cv){
     rows+=`<tr class="cv cvw"><td>CV%</td>${cvCells(g.sum)}</tr>`;
     rows+=spacer;
   });
-  rows+=`<tr class="mo"><td>Месяц</td>${nums(month)}${mcell(d.prihod||0)}${mcell((d.money&&d.money.oplaty)||0)}</tr>`;
+  rows+=`<tr class="mo"><td>Месяц</td>${nums(month)}${mcell(d.prihod||0)}${mcell(oplInfo.total)}</tr>`;
   rows+=`<tr class="cv"><td>CV%</td>${cvCells(month)}</tr>`;
   const head=`<tr><th>Дата</th>${stages.map(s=>`<th>${s}</th>`).join('')}<th>Приходы товара</th><th>Оплаты</th></tr>`;
   document.getElementById('slTableWrap').innerHTML=`<table class="vt"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
@@ -2706,15 +2711,52 @@ function _parseBankRows(brows, crows){
   const payments=[];
   for(let i=1;i<brows.length;i++){
     const r=brows[i], ds=String(r[0]||'').trim();
-    let y=0, m=0, dm=ds.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if(dm){ y=+dm[1]; m=+dm[2]; }
-    else { dm=ds.match(/^(\d{2})\.(\d{2})\.(\d{4})/); if(dm){ y=+dm[3]; m=+dm[2]; } }
+    let y=0, m=0, d=0, dm=ds.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if(dm){ y=+dm[1]; m=+dm[2]; d=+dm[3]; }
+    else { dm=ds.match(/^(\d{2})\.(\d{2})\.(\d{4})/); if(dm){ y=+dm[3]; m=+dm[2]; d=+dm[1]; } }
     if(!y||!m) continue;
     const amt=parseFloat(String(r[1]||'').replace(/[\s\u00a0₽]/g,'').replace(',','.'))||0;
     if(amt<=0) continue;
-    payments.push({y, m, amt, inn:String(r[2]||'').trim(), name:String(r[3]||'').trim()});
+    payments.push({y, m, d, amt, inn:String(r[2]||'').trim(), name:String(r[3]||'').trim()});
   }
   return {payments, mgrByInn, mgrRawByInn, nameByInn, exclInn};
+}
+
+// Сумма банковских оплат за месяц (общая или по менеджеру) из листа «Банк» + «Клиенты»
+// Возвращает null, если банк не загружен или за этот месяц в листе «Банк» нет выписки (fallback на КОПы).
+function getBankOplaty(monthName, mgrKey){
+  if(!BANK_LIVE || !monthName) return null;
+  const parts=String(monthName).split(' ');
+  const year=+parts[1], mm=_MNUM[parts[0]]||0;
+  if(!year || !mm) return null;
+  let hasMonth=false, total=0;
+  const byDayRaw={};
+  BANK_LIVE.payments.forEach(p=>{
+    if(p.y!==year || p.m!==mm) return;
+    hasMonth=true;
+    if(BANK_LIVE.exclInn[p.inn]) return;
+    let mgr=BANK_LIVE.mgrByInn[p.inn]||null;
+    if(!mgr && BANK_LIVE.mgrRawByInn && BANK_LIVE.mgrRawByInn[p.inn]){
+      const raw=BANK_LIVE.mgrRawByInn[p.inn];
+      const f=SALES_MGRS.find(x=>x.key!=='all'&&raw.indexOf(x.name.split(' ')[0])===0);
+      if(f){ mgr=f.key; BANK_LIVE.mgrByInn[p.inn]=mgr; }
+    }
+    if(mgrKey!=='all' && mgr!==mgrKey) return;
+    total+=p.amt;
+    if(p.d){
+      const dk=String(p.d).padStart(2,'0')+'.'+String(p.m).padStart(2,'0');
+      byDayRaw[dk]=(byDayRaw[dk]||0)+p.amt;
+    }
+  });
+  if(!hasMonth) return null;
+  const byDay={};
+  Object.keys(byDayRaw).forEach(k=>{ byDay[k]=Math.round(byDayRaw[k]); });
+  return { total: Math.round(total), byDay };
+}
+function _salesOplaty(d, monthName, mgrKey){
+  const b=getBankOplaty(monthName, mgrKey);
+  if(b) return { total: b.total, byDay: b.byDay, source: 'bank' };
+  return { total: (d&&d.money&&d.money.oplaty)||0, byDay: (d&&d.oplatyDays)||{}, source: 'kop' };
 }
 
 function _applyHRPlansRows(rows){
