@@ -452,6 +452,41 @@ def handler(event, context):
         client_rows = sheets.get_values("Клиенты!A2:C")
         store_rows = sheets.get_values("_dashboard_store!A:B")
 
+        replay_date = (event.get("REPLAY_DATE") or "").strip() if isinstance(event, dict) else ""
+        if replay_date:
+            existing_payments, _, _ = parse_existing_bank(bank_rows)
+            _, managers = parse_existing_clients(client_rows)
+            sent_ids_set, store_row_idx = parse_store_sent_ids(store_rows)
+            day_payments = [p for p in existing_payments if p["date"] == replay_date]
+            tg_token = None
+            if not tg_dry_run:
+                tg_token = notify.load_telegram_token(
+                    iam_token=getattr(context, "token", {}).get("access_token")
+                )
+            sent_now, _ = notify.send_notifications(
+                day_payments,
+                managers,
+                sent_ids_set,
+                replay_date,
+                lambda y, m: notify.calc_month_total(existing_payments, managers, y, m, own_inns=own_inns),
+                token=tg_token,
+                dry_run=tg_dry_run,
+                own_inns=own_inns,
+            )
+            if not tg_dry_run and sent_now:
+                merged = list(sent_ids_set) + [x for x in sent_now if x not in sent_ids_set]
+                merged = merged[-1000:]
+                payload_str = json.dumps(merged, ensure_ascii=False)
+                if store_row_idx is not None:
+                    sheets.update_range(f"_dashboard_store!A{store_row_idx}:B{store_row_idx}", [["tg_sent_ids", payload_str]])
+                else:
+                    sheets.append_rows("_dashboard_store!A:B", [["tg_sent_ids", payload_str]])
+            result["replay_date"] = replay_date
+            result["matched_rows"] = len(day_payments)
+            result["tg_would_send" if tg_dry_run else "tg_sent"] = len(sent_now)
+            result["ok"] = True
+            return result
+
         _, _, last_date = parse_existing_bank(bank_rows)
         start_date = BACKFILL_FLOOR
         if last_date is not None:
