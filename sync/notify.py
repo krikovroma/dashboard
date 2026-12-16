@@ -1,80 +1,150 @@
-"""Telegram-уведомления о поступлениях от клиентов.
+"""Telegram-уведомления о поступлениях от клиентов для tochka-dashboard-sync.
 
-Секреты (токен) сюда не пишем: функция получает токен из Lockbox
-(секрет telegram-controbot-token, ключ token) и передаёт в send_notifications.
-По умолчанию dry_run=True: ничего не отправляется.
+Использует только стандартную библиотеку Python 3.12 (без внешних зависимостей).
+Секреты и ID чата/топика в код не добавляются:
+- токен передаётся явно, через переменную TG_BOT_TOKEN (привязка Lockbox)
+  или загружается через load_telegram_token() из Lockbox по TG_LOCKBOX_SECRET_ID;
+- ID чата и топика берутся из переменных окружения TG_CHAT_ID и TG_THREAD_ID.
+По умолчанию dry_run=True: сообщения не отправляются.
 """
 import json
-import urllib.request
-from datetime import datetime
-
 import os
-CHAT_ID = os.environ.get("TG_CHAT_ID")  # id группы, задаётся в настройках функции, не в репозитории
-THREAD_ID = int(os.environ.get("TG_THREAD_ID", "0")) or None  # топик «Болталка»
+import urllib.request
+from datetime import date, datetime
+
+CHAT_ID = os.environ.get("TG_CHAT_ID")
+THREAD_ID = int(os.environ.get("TG_THREAD_ID", "0")) or None
 EXCLUDE = "Исключить"
 
 
+def load_telegram_token(iam_token=None, secret_id=None, key="token"):
+    """Возвращает токен бота из TG_BOT_TOKEN или из Yandex Lockbox."""
+    env_token = os.environ.get("TG_BOT_TOKEN", "").strip()
+    if env_token:
+        return env_token
+    sid = secret_id or os.environ.get("TG_LOCKBOX_SECRET_ID", "").strip()
+    if not (iam_token and sid):
+        raise ValueError("Не задан TG_BOT_TOKEN или пара (iam_token, TG_LOCKBOX_SECRET_ID)")
+    req = urllib.request.Request(
+        f"https://payload.lockbox.api.cloud.yandex.net/lockbox/v1/secrets/{sid}/payload",
+        headers={"Authorization": f"Bearer {iam_token}", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=10) as r:
+        data = json.load(r)
+    for entry in data.get("entries", []):
+        if entry.get("key") == key:
+            return entry["textValue"].strip()
+    raise KeyError(f"Ключ {key!r} не найден в секрете Lockbox")
+
+
 def fmt_money(x):
-    return f"{x:,.2f}".replace(",", " ").replace(".", ",") + " ₽"
+    return f"{float(x):,.2f}".replace(",", " ").replace(".", ",") + " ₽"
+
+
+def _parse_dt(val):
+    """Возвращает (datetime, has_time)."""
+    if isinstance(val, datetime):
+        return val, True
+    if isinstance(val, date):
+        return datetime(val.year, val.month, val.day), False
+    s = str(val).strip()
+    has_time = "T" in s or " " in s
+    return datetime.fromisoformat(s), has_time
 
 
 def build_message(p, manager, month_total):
-    dt = p["date"]
-    if isinstance(dt, str):
-        dt = datetime.fromisoformat(dt)
+    dt, has_time = _parse_dt(p["date"])
+    dt_str = f"{dt:%d.%m.%Y %H:%M}" if has_time else f"{dt:%d.%m.%Y}"
     lines = [
         "💰 Поступление",
         f"Сумма: {fmt_money(p['amount'])}",
         f"Клиент: {p['payer']}",
         f"Менеджер: {manager or 'не назначен'}",
-        f"Дата: {dt:%d.%m.%Y %H:%M}",
+        f"Дата: {dt_str}",
     ]
     if p.get("purpose"):
-        lines.append(f"Назначение: {p['purpose'][:300]}")
+        lines.append(f"Назначение: {str(p['purpose']).strip()[:300]}")
     lines.append(f"За месяц: {fmt_money(month_total)}")
     return "\n".join(lines)
 
 
-def select_new(payments, managers, already_sent, since):
-    """payments: dicts {id,date,amount,payer,purpose}; managers: {payer: manager};
-    already_sent: set id; since: datetime, раньше которого не уведомляем."""
+def is_internal_transfer(p, own_inns=None):
+    """Проверяет, является ли платёж внутренним переводом (по ИНН плательщика)."""
+    if not own_inns:
+        return False
+    inn = str(p.get("payer_inn") or "").strip()
+    return bool(inn and inn in own_inns)
+
+
+def calc_month_total(payments, managers, year, month, own_inns=None):
+    """Считает выручку за указанный (year, month) без «Исключить» и внутренних переводов."""
+    total = 0.0
+    for p in payments:
+        dt, _ = _parse_dt(p["date"])
+        if dt.year != year or dt.month != month:
+            continue
+        if managers.get(p["payer"]) == EXCLUDE:
+            continue
+        if is_internal_transfer(p, own_inns):
+            continue
+        total += float(p["amount"])
+    return total
+
+
+def select_new(payments, managers, already_sent, since, own_inns=None):
+    """Отбирает новые платежи для уведомления.
+
+    payments: dicts {id, date, amount, payer, purpose?, payer_inn?}
+    managers: {payer: manager}
+    already_sent: set строковых id
+    since: datetime или date, раньше которого уведомления не шлём
+    own_inns: set собственных ИНН для фильтрации внутренних переводов
+    """
+    since_dt, _ = _parse_dt(since)
     out = []
     for p in payments:
         pid = str(p["id"])
         if pid in already_sent:
             continue
-        dt = p["date"]
-        if isinstance(dt, str):
-            dt = datetime.fromisoformat(dt)
-        if dt < since:
+        dt, _ = _parse_dt(p["date"])
+        if dt < since_dt:
             continue
         if managers.get(p["payer"]) == EXCLUDE:
+            continue
+        if is_internal_transfer(p, own_inns):
             continue
         out.append(p)
     return out
 
 
-def send(token, text):
-    payload = {"chat_id": CHAT_ID, "text": text}
-    if THREAD_ID is not None:
-        payload["message_thread_id"] = THREAD_ID
+def send(token, text, chat_id=None, thread_id=None):
+    cid = chat_id if chat_id is not None else CHAT_ID
+    tid = thread_id if thread_id is not None else THREAD_ID
+    if not cid:
+        raise ValueError("Не задан TG_CHAT_ID")
+    payload = {"chat_id": cid, "text": text}
+    if tid is not None:
+        payload["message_thread_id"] = tid
     body = json.dumps(payload).encode()
     req = urllib.request.Request(
-        f"https://api.telegram.org/bot{token}/sendMessage", body,
-        {"Content-Type": "application/json"})
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        body,
+        {"Content-Type": "application/json"},
+    )
     with urllib.request.urlopen(req, timeout=15) as r:
         return json.load(r)
 
 
 def send_notifications(payments, managers, already_sent, since, month_total,
-                       token=None, dry_run=True):
-    """Возвращает список id, помеченных как отправленные."""
+                       token=None, dry_run=True, own_inns=None,
+                       chat_id=None, thread_id=None):
+    """Возвращает список строковых id платежей, помеченных как отправленные."""
     sent = []
-    for p in select_new(payments, managers, already_sent, since):
+    for p in select_new(payments, managers, already_sent, since, own_inns=own_inns):
         text = build_message(p, managers.get(p["payer"]), month_total)
         if dry_run:
             print("[DRY RUN]\n" + text + "\n")
         else:
-            send(token, text)
+            send(token, text, chat_id=chat_id, thread_id=thread_id)
         sent.append(str(p["id"]))
     return sent
